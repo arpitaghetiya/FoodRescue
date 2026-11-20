@@ -6,6 +6,11 @@ import {
   validateDonationCancellation,
   ConflictError,
 } from '../utils/stateMachine.js';
+import {
+  acquireDonationLock,
+  setLockTimeout,
+  mapConcurrencyError,
+} from '../utils/concurrencyHelper.js';
 
 const donationSchema = z.object({
   title: z.string().min(3, 'Title must be at least 3 characters'),
@@ -354,7 +359,13 @@ export const cancelDonation = async (req: AuthenticatedRequest, res: Response): 
 
     const updatedDonation = await prisma.$transaction(
       async (tx) => {
-        // 1. Touch/read Donation first
+        // Set bounded lock timeout if supported
+        await setLockTimeout(tx);
+
+        // 1. Acquire PostgreSQL row lock on Donation FIRST (shared locking protocol)
+        await acquireDonationLock(tx, id);
+
+        // 2. Re-read Donation under lock
         const donation = await tx.donation.findUnique({
           where: { id },
           include: { donor: true },
@@ -376,7 +387,7 @@ export const cancelDonation = async (req: AuthenticatedRequest, res: Response): 
           throw err;
         }
 
-        // 2. Lock & update Donation first (guarded)
+        // 3. Lock & update Donation first (guarded)
         const donationUpdate = await tx.donation.updateMany({
           where: {
             id,
@@ -389,19 +400,30 @@ export const cancelDonation = async (req: AuthenticatedRequest, res: Response): 
           throw new ConflictError('Cannot cancel donation: listing status changed concurrently.');
         }
 
-        // 3. Update active requests second
-        await tx.donationRequest.updateMany({
+        // 4. Update active requests second in deterministic ascending ID order
+        const activeRequests = await tx.donationRequest.findMany({
           where: {
             donationId: id,
             status: { in: ['PENDING', 'APPROVED', 'PICKUP_SCHEDULED'] },
           },
-          data: {
-            status: 'CANCELLED',
-            donorResponseNote: 'Donation was cancelled by donor or administrator.',
-          },
+          select: { id: true },
+          orderBy: { id: 'asc' },
         });
 
-        // 4. Log activity inside tx
+        if (activeRequests.length > 0) {
+          const activeIds = activeRequests.map((r: { id: string }) => r.id);
+          await tx.donationRequest.updateMany({
+            where: {
+              id: { in: activeIds },
+            },
+            data: {
+              status: 'CANCELLED',
+              donorResponseNote: 'Donation was cancelled by donor or administrator.',
+            },
+          });
+        }
+
+        // 5. Log activity inside tx
         await tx.activityLog.create({
           data: {
             userId: req.user!.id,
@@ -423,16 +445,7 @@ export const cancelDonation = async (req: AuthenticatedRequest, res: Response): 
       donation: updatedDonation,
     });
   } catch (error: any) {
-    console.error('cancelDonation error:', error);
-    if (error.statusCode) {
-      res.status(error.statusCode).json({ success: false, message: error.message });
-      return;
-    }
-    if (error instanceof ConflictError || error.code === 'P2034') {
-      res.status(409).json({ success: false, message: error.message || 'Concurrency conflict occurred. Please retry.' });
-      return;
-    }
-    res.status(500).json({ success: false, message: 'Failed to cancel donation.' });
+    mapConcurrencyError(error, res, 'Failed to cancel donation.', 'CANCEL_DONATION');
   }
 };
 
