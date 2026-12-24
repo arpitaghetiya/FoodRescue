@@ -7,6 +7,11 @@ import {
   ConflictError,
   DonationStatus,
 } from '../utils/stateMachine.js';
+import {
+  acquireDonationLock,
+  setLockTimeout,
+  mapConcurrencyError,
+} from '../utils/concurrencyHelper.js';
 
 const requestBodySchema = z.object({
   donationId: z.string().uuid('Invalid donation ID'),
@@ -51,9 +56,15 @@ export const createRequest = async (req: AuthenticatedRequest, res: Response): P
 
     const donationRequest = await prisma.$transaction(
       async (tx) => {
+        // Set bounded lock timeout if supported
+        await setLockTimeout(tx);
+
+        // 1. Acquire PostgreSQL row lock on Donation FIRST (shared locking protocol)
+        await acquireDonationLock(tx, donationId);
+
+        // 2. Capture transaction clock POST-LOCK (avoids stale timestamp during lock wait)
         const now = new Date();
 
-        // 1. Touch/read Donation first
         const donation = await tx.donation.findUnique({
           where: { id: donationId },
           include: { donor: true },
@@ -65,7 +76,7 @@ export const createRequest = async (req: AuthenticatedRequest, res: Response): P
           throw err;
         }
 
-        // 2. Check expiration against consistent transaction clock
+        // 3. Check expiration against post-lock transaction clock
         if (new Date(donation.collectionDeadline) <= now) {
           if (donation.status === 'AVAILABLE' || donation.status === 'REQUESTED') {
             await tx.donation.updateMany({
@@ -78,14 +89,14 @@ export const createRequest = async (req: AuthenticatedRequest, res: Response): P
           throw err;
         }
 
-        // 3. Check if status is available or requested
+        // 4. Check if status is available or requested
         if (donation.status !== 'AVAILABLE' && donation.status !== 'REQUESTED') {
           const err = new Error(`This donation is no longer available (Current status: ${donation.status}).`);
           (err as any).statusCode = 400;
           throw err;
         }
 
-        // 4. Duplicate request check inside transaction
+        // 5. Duplicate request check inside transaction under Donation lock
         const existingRequest = await tx.donationRequest.findFirst({
           where: {
             donationId,
@@ -95,12 +106,11 @@ export const createRequest = async (req: AuthenticatedRequest, res: Response): P
         });
 
         if (existingRequest) {
-          const err = new ConflictError('You have already submitted an active request for this donation.');
-          (err as any).existingRequest = existingRequest;
-          throw err;
+          // F4: Do NOT leak full existingRequest object in client response
+          throw new ConflictError('You have already submitted an active request for this donation.');
         }
 
-        // 5. Guarded update on Donation (Donation first!)
+        // 6. Guarded update on Donation (Donation first!)
         const donationUpdate = await tx.donation.updateMany({
           where: {
             id: donationId,
@@ -114,7 +124,7 @@ export const createRequest = async (req: AuthenticatedRequest, res: Response): P
           throw new ConflictError('Donation status changed or expired concurrently.');
         }
 
-        // 6. Create donation request (DonationRequest second)
+        // 7. Create donation request (DonationRequest second)
         const created = await tx.donationRequest.create({
           data: {
             donationId,
@@ -138,7 +148,7 @@ export const createRequest = async (req: AuthenticatedRequest, res: Response): P
           },
         });
 
-        // 7. Activity log inside transaction
+        // 8. Activity log inside transaction
         await tx.activityLog.create({
           data: {
             userId: req.user!.id,
@@ -158,20 +168,7 @@ export const createRequest = async (req: AuthenticatedRequest, res: Response): P
       request: donationRequest,
     });
   } catch (error: any) {
-    console.error('createRequest error:', error);
-    if (error.statusCode) {
-      res.status(error.statusCode).json({ success: false, message: error.message });
-      return;
-    }
-    if (error instanceof ConflictError || error.code === 'P2034') {
-      res.status(409).json({
-        success: false,
-        message: error.message || 'Concurrency conflict occurred. Please retry.',
-        existingRequest: error.existingRequest,
-      });
-      return;
-    }
-    res.status(500).json({ success: false, message: 'Failed to submit donation request.' });
+    mapConcurrencyError(error, res, 'Failed to submit donation request.', 'CREATE_REQUEST');
   }
 };
 
@@ -271,8 +268,25 @@ export const updateRequestStatus = async (req: AuthenticatedRequest, res: Respon
 
     const result = await prisma.$transaction(
       async (tx) => {
-        const now = new Date();
+        // Set bounded lock timeout if supported
+        await setLockTimeout(tx);
 
+        // 1. Initial read to obtain donationId without relying on it for authorization or final consistency
+        const initialRequest = await tx.donationRequest.findUnique({
+          where: { id },
+          select: { id: true, donationId: true },
+        });
+
+        if (!initialRequest) {
+          const err = new Error('Request not found.');
+          (err as any).statusCode = 404;
+          throw err;
+        }
+
+        // 2. Acquire PostgreSQL row lock on Donation FIRST (shared locking protocol)
+        const lockedDonation = await acquireDonationLock(tx, initialRequest.donationId);
+
+        // 3. Re-read DonationRequest under the Donation lock and verify association has not changed
         const request = await tx.donationRequest.findUnique({
           where: { id },
           include: {
@@ -281,16 +295,19 @@ export const updateRequestStatus = async (req: AuthenticatedRequest, res: Respon
           },
         });
 
-        if (!request) {
+        if (!request || request.donationId !== lockedDonation.id) {
           const err = new Error('Request not found.');
           (err as any).statusCode = 404;
           throw err;
         }
 
+        // 4. Capture transaction clock POST-LOCK (avoids stale timestamp during lock wait)
+        const now = new Date();
         const isDonor = request.donation.donorId === req.user!.id;
         const isNgo = request.ngoId === req.user!.id;
         const isPastDeadline = new Date(request.donation.collectionDeadline) <= now;
 
+        // 5. Pure validation helper check
         const validation = validateStatusTransition({
           action,
           requestStatus: request.status,
@@ -309,12 +326,14 @@ export const updateRequestStatus = async (req: AuthenticatedRequest, res: Respon
 
         switch (action) {
           case 'APPROVE': {
-            const scheduledTime = pickupScheduledAt ? new Date(pickupScheduledAt) : new Date(now.getTime() + 3600000 * 2);
+            const scheduledTime = pickupScheduledAt
+              ? new Date(pickupScheduledAt)
+              : new Date(now.getTime() + 3600000 * 2);
 
-            // Lock & Guard Donation first
+            // Donation first: Guarded update on donation status
             const donationUpdate = await tx.donation.updateMany({
               where: {
-                id: request.donationId,
+                id: lockedDonation.id,
                 status: { in: ['AVAILABLE', 'REQUESTED'] },
                 collectionDeadline: { gt: now },
               },
@@ -325,10 +344,11 @@ export const updateRequestStatus = async (req: AuthenticatedRequest, res: Respon
               throw new ConflictError('Cannot approve request: donation status changed or deadline passed concurrently.');
             }
 
-            // Update target request second
+            // Target request second: Guarded update
             const requestUpdate = await tx.donationRequest.updateMany({
               where: {
                 id,
+                donationId: lockedDonation.id,
                 status: 'PENDING',
               },
               data: {
@@ -342,18 +362,30 @@ export const updateRequestStatus = async (req: AuthenticatedRequest, res: Respon
               throw new ConflictError('Cannot approve request: request status changed concurrently.');
             }
 
-            // Auto-reject competing PENDING requests
-            await tx.donationRequest.updateMany({
+            // Deterministic multi-row update: auto-reject competing PENDING requests in ascending ID order
+            const competing = await tx.donationRequest.findMany({
               where: {
-                donationId: request.donationId,
+                donationId: lockedDonation.id,
                 id: { not: id },
                 status: 'PENDING',
               },
-              data: {
-                status: 'REJECTED',
-                donorResponseNote: 'Donation allocated to another organization.',
-              },
+              select: { id: true },
+              orderBy: { id: 'asc' },
             });
+
+            if (competing.length > 0) {
+              const competingIds = competing.map((r: { id: string }) => r.id);
+              await tx.donationRequest.updateMany({
+                where: {
+                  id: { in: competingIds },
+                  status: 'PENDING',
+                },
+                data: {
+                  status: 'REJECTED',
+                  donorResponseNote: 'Donation allocated to another organization.',
+                },
+              });
+            }
 
             await tx.activityLog.create({
               data: {
@@ -375,10 +407,11 @@ export const updateRequestStatus = async (req: AuthenticatedRequest, res: Respon
           }
 
           case 'REJECT': {
-            // Target request update
+            // Guarded rejection of target request (Donation is already locked via acquireDonationLock)
             const requestUpdate = await tx.donationRequest.updateMany({
               where: {
                 id,
+                donationId: lockedDonation.id,
                 status: 'PENDING',
               },
               data: {
@@ -388,35 +421,33 @@ export const updateRequestStatus = async (req: AuthenticatedRequest, res: Respon
             });
 
             if (requestUpdate.count === 0) {
-              throw new ConflictError('Cannot reject request: request status changed concurrently.');
+              throw new ConflictError('Cannot reject request: request is no longer PENDING.');
             }
 
-            // Check if other active requests remain
-            const otherActiveCount = await tx.donationRequest.count({
+            // F7: Evaluate remaining active requests AFTER acquiring Donation lock and updating target request
+            const remainingActiveCount = await tx.donationRequest.count({
               where: {
-                donationId: request.donationId,
-                id: { not: id },
+                donationId: lockedDonation.id,
                 status: { in: ['PENDING', 'APPROVED', 'PICKUP_SCHEDULED'] },
               },
             });
 
-            if (otherActiveCount === 0) {
-              const newStatus: DonationStatus = isPastDeadline ? 'EXPIRED' : 'AVAILABLE';
-              await tx.donation.updateMany({
-                where: {
-                  id: request.donationId,
-                  status: { in: ['REQUESTED', 'AVAILABLE'] },
-                },
-                data: { status: newStatus },
-              });
-            } else {
-              await tx.donation.updateMany({
-                where: {
-                  id: request.donationId,
-                  status: { in: ['REQUESTED', 'AVAILABLE'] },
-                },
-                data: { status: 'REQUESTED' },
-              });
+            // Restore donation status conditionally
+            const newStatus: DonationStatus = remainingActiveCount === 0
+              ? (isPastDeadline ? 'EXPIRED' : 'AVAILABLE')
+              : 'REQUESTED';
+
+            const donationUpdate = await tx.donation.updateMany({
+              where: {
+                id: lockedDonation.id,
+                status: { in: ['REQUESTED', 'AVAILABLE'] },
+              },
+              data: { status: newStatus },
+            });
+
+            // F3: Check affected row count for guarded Donation status update
+            if (donationUpdate.count === 0) {
+              throw new ConflictError('Cannot update donation status: donation is in an invalid or terminal status.');
             }
 
             await tx.activityLog.create({
@@ -439,12 +470,14 @@ export const updateRequestStatus = async (req: AuthenticatedRequest, res: Respon
           }
 
           case 'SCHEDULE_PICKUP': {
-            const scheduledTime = pickupScheduledAt ? new Date(pickupScheduledAt) : new Date(now.getTime() + 3600000 * 2);
+            const scheduledTime = pickupScheduledAt
+              ? new Date(pickupScheduledAt)
+              : new Date(now.getTime() + 3600000 * 2);
 
             // Donation first
             const donationUpdate = await tx.donation.updateMany({
               where: {
-                id: request.donationId,
+                id: lockedDonation.id,
                 status: 'APPROVED',
               },
               data: { status: 'PICKUP_SCHEDULED' },
@@ -458,6 +491,7 @@ export const updateRequestStatus = async (req: AuthenticatedRequest, res: Respon
             const requestUpdate = await tx.donationRequest.updateMany({
               where: {
                 id,
+                donationId: lockedDonation.id,
                 status: 'APPROVED',
               },
               data: {
@@ -494,7 +528,7 @@ export const updateRequestStatus = async (req: AuthenticatedRequest, res: Respon
             // Donation first
             const donationUpdate = await tx.donation.updateMany({
               where: {
-                id: request.donationId,
+                id: lockedDonation.id,
                 status: { in: ['APPROVED', 'PICKUP_SCHEDULED'] },
               },
               data: { status: 'COLLECTED' },
@@ -508,6 +542,7 @@ export const updateRequestStatus = async (req: AuthenticatedRequest, res: Respon
             const requestUpdate = await tx.donationRequest.updateMany({
               where: {
                 id,
+                donationId: lockedDonation.id,
                 status: { in: ['APPROVED', 'PICKUP_SCHEDULED'] },
               },
               data: {
@@ -543,7 +578,7 @@ export const updateRequestStatus = async (req: AuthenticatedRequest, res: Respon
             // Donation first
             const donationUpdate = await tx.donation.updateMany({
               where: {
-                id: request.donationId,
+                id: lockedDonation.id,
                 status: 'COLLECTED',
               },
               data: { status: 'COMPLETED' },
@@ -557,6 +592,7 @@ export const updateRequestStatus = async (req: AuthenticatedRequest, res: Respon
             const requestUpdate = await tx.donationRequest.updateMany({
               where: {
                 id,
+                donationId: lockedDonation.id,
                 status: 'COLLECTED',
               },
               data: {
@@ -589,11 +625,24 @@ export const updateRequestStatus = async (req: AuthenticatedRequest, res: Respon
           }
 
           case 'CANCEL': {
-            // Check other active requests
+            // Guarded cancellation of request (Donation is already locked via acquireDonationLock)
+            const requestUpdate = await tx.donationRequest.updateMany({
+              where: {
+                id,
+                donationId: lockedDonation.id,
+                status: { in: ['PENDING', 'APPROVED', 'PICKUP_SCHEDULED'] },
+              },
+              data: { status: 'CANCELLED' },
+            });
+
+            if (requestUpdate.count === 0) {
+              throw new ConflictError('Cannot cancel request: request status changed concurrently.');
+            }
+
+            // F2: Count other active requests AFTER request cancellation under Donation lock
             const otherActiveCount = await tx.donationRequest.count({
               where: {
-                donationId: request.donationId,
-                id: { not: id },
+                donationId: lockedDonation.id,
                 status: { in: ['PENDING', 'APPROVED', 'PICKUP_SCHEDULED'] },
               },
             });
@@ -605,10 +654,10 @@ export const updateRequestStatus = async (req: AuthenticatedRequest, res: Respon
               nextDonationStatus = 'REQUESTED';
             }
 
-            // Donation first
+            // Guarded Donation update
             const donationUpdate = await tx.donation.updateMany({
               where: {
-                id: request.donationId,
+                id: lockedDonation.id,
                 status: { in: ['REQUESTED', 'APPROVED', 'PICKUP_SCHEDULED', 'AVAILABLE'] },
               },
               data: { status: nextDonationStatus },
@@ -616,19 +665,6 @@ export const updateRequestStatus = async (req: AuthenticatedRequest, res: Respon
 
             if (donationUpdate.count === 0) {
               throw new ConflictError('Cannot cancel request: donation is in a terminal or invalid status.');
-            }
-
-            // Request second
-            const requestUpdate = await tx.donationRequest.updateMany({
-              where: {
-                id,
-                status: { in: ['PENDING', 'APPROVED', 'PICKUP_SCHEDULED'] },
-              },
-              data: { status: 'CANCELLED' },
-            });
-
-            if (requestUpdate.count === 0) {
-              throw new ConflictError('Cannot cancel request: request status changed concurrently.');
             }
 
             await tx.activityLog.create({
@@ -663,16 +699,7 @@ export const updateRequestStatus = async (req: AuthenticatedRequest, res: Respon
       request: result.request,
     });
   } catch (error: any) {
-    console.error('updateRequestStatus error:', error);
-    if (error.statusCode) {
-      res.status(error.statusCode).json({ success: false, message: error.message });
-      return;
-    }
-    if (error instanceof ConflictError || error.code === 'P2034') {
-      res.status(409).json({ success: false, message: error.message || 'Concurrency conflict occurred. Please retry.' });
-      return;
-    }
-    res.status(500).json({ success: false, message: 'Failed to update request status.' });
+    mapConcurrencyError(error, res, 'Failed to update request status.', 'UPDATE_REQUEST_STATUS');
   }
 };
 
