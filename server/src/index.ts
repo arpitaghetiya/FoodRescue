@@ -1,4 +1,5 @@
 import express from 'express';
+import crypto from 'node:crypto';
 import cors from 'cors';
 import dotenv from 'dotenv';
 import authRoutes from './routes/authRoutes.js';
@@ -7,6 +8,7 @@ import requestRoutes from './routes/requestRoutes.js';
 import adminRoutes from './routes/adminRoutes.js';
 import statsRoutes from './routes/statsRoutes.js';
 import { bootstrapAdmin } from './utils/bootstrapAdmin.js';
+import { expireOutdatedListings } from './utils/expirationHelper.js';
 
 dotenv.config();
 
@@ -68,6 +70,38 @@ app.get(['/health', '/api/health'], (req, res) => {
     timestamp: new Date().toISOString(),
     service: 'FoodRescue Core API',
   });
+});
+
+// Protected Vercel Cron endpoint (daily schedule on Hobby plan: "0 0 * * *")
+app.get('/api/cron/expire-donations', async (req, res) => {
+  const cronSecret = process.env.CRON_SECRET;
+  if (!cronSecret || cronSecret.trim() === '') {
+    console.error('[cron] CRON_SECRET is not configured.');
+    res.status(503).json({ success: false, message: 'Cron endpoint is not configured.' });
+    return;
+  }
+
+  const authHeader = req.headers.authorization || '';
+  const expected = `Bearer ${cronSecret}`;
+  const authBuf = Buffer.from(authHeader);
+  const expectedBuf = Buffer.from(expected);
+
+  if (authBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(authBuf, expectedBuf)) {
+    res.status(401).json({ success: false, message: 'Unauthorized.' });
+    return;
+  }
+
+  try {
+    const expiredCount = await expireOutdatedListings();
+    res.status(200).json({
+      success: true,
+      expiredCount,
+      timestamp: new Date().toISOString(),
+    });
+  } catch (error) {
+    console.error('[cron] expire-donations error:', error);
+    res.status(500).json({ success: false, message: 'Failed to expire outdated donations.' });
+  }
 });
 
 // API Routes (supports both /api/resource and /resource)

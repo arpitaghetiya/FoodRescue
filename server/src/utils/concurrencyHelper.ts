@@ -25,15 +25,18 @@ export async function acquireDonationLock(
 }
 
 /**
- * Configure bounded lock timeout for the current transaction if supported.
- * Protects against indefinite lock waits.
+ * Configure bounded lock timeout for the current transaction.
+ * Protects against indefinite lock waits; re-throws errors so callers
+ * never proceed silently without lock timeout protection.
  */
 export async function setLockTimeout(tx: any, timeoutMs = 5000): Promise<void> {
-  try {
-    await tx.$executeRaw`SET LOCAL lock_timeout = '5000ms'`;
-  } catch {
-    // Graceful fallback for environments not supporting lock_timeout
+  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
+    throw new Error(`Invalid lock timeout value: ${timeoutMs}`);
   }
+  const safeMs = Math.max(100, Math.min(30000, Math.trunc(timeoutMs)));
+  const timeoutValue = `${safeMs}ms`;
+  // set_config(..., true) is transaction-local and supports parameterized binding
+  await tx.$queryRaw`SELECT set_config('lock_timeout', ${timeoutValue}, true)`;
 }
 
 /**

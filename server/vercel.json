@@ -5,6 +5,12 @@
       "source": "/(.*)",
       "destination": "/api"
     }
+  ],
+  "crons": [
+    {
+      "path": "/api/cron/expire-donations",
+      "schedule": "0 0 * * *"
+    }
   ]
 }
 

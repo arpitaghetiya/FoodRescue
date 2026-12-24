@@ -11,6 +11,7 @@ import {
   setLockTimeout,
   mapConcurrencyError,
 } from '../utils/concurrencyHelper.js';
+import { expireOutdatedListings } from '../utils/expirationHelper.js';
 
 const donationSchema = z.object({
   title: z.string().min(3, 'Title must be at least 3 characters'),
@@ -30,20 +31,6 @@ const donationSchema = z.object({
   pickupInstructions: z.string().optional(),
   imageUrl: z.string().optional(),
 });
-
-// Helper: Auto-update expired listings
-const expireOutdatedListings = async () => {
-  const now = new Date();
-  await prisma.donation.updateMany({
-    where: {
-      collectionDeadline: { lt: now },
-      status: 'AVAILABLE',
-    },
-    data: {
-      status: 'EXPIRED',
-    },
-  });
-};
 
 export const createDonation = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   try {
@@ -298,27 +285,6 @@ export const updateDonation = async (req: AuthenticatedRequest, res: Response): 
       return;
     }
 
-    const { id } = req.params;
-    const existing = await prisma.donation.findUnique({ where: { id } });
-
-    if (!existing) {
-      res.status(404).json({ success: false, message: 'Donation not found.' });
-      return;
-    }
-
-    if (existing.donorId !== req.user.id && req.user.role !== 'ADMIN') {
-      res.status(403).json({ success: false, message: 'Unauthorized to modify this donation.' });
-      return;
-    }
-
-    if (existing.status !== 'AVAILABLE' && req.user.role !== 'ADMIN') {
-      res.status(400).json({
-        success: false,
-        message: `Cannot edit listing when status is "${existing.status}". Only AVAILABLE listings can be edited.`,
-      });
-      return;
-    }
-
     const parseResult = donationSchema.partial().safeParse(req.body);
     if (!parseResult.success) {
       res.status(400).json({
@@ -328,23 +294,87 @@ export const updateDonation = async (req: AuthenticatedRequest, res: Response): 
       return;
     }
 
-    const updated = await prisma.donation.update({
-      where: { id },
-      data: {
-        ...parseResult.data,
-        preparationDate: parseResult.data.preparationDate ? new Date(parseResult.data.preparationDate) : undefined,
-        collectionDeadline: parseResult.data.collectionDeadline ? new Date(parseResult.data.collectionDeadline) : undefined,
+    const { id } = req.params;
+    const isAdmin = req.user.role === 'ADMIN';
+    const parsedData = parseResult.data;
+
+    const updated = await prisma.$transaction(
+      async (tx) => {
+        // Set bounded lock timeout (re-throws on failure)
+        await setLockTimeout(tx);
+
+        // 1. Acquire PostgreSQL row lock on Donation FIRST (shared locking protocol)
+        await acquireDonationLock(tx, id);
+
+        // 2. Re-read Donation under lock
+        const existing = await tx.donation.findUnique({ where: { id } });
+
+        if (!existing) {
+          const err = new Error('Donation not found.');
+          (err as any).statusCode = 404;
+          throw err;
+        }
+
+        if (existing.donorId !== req.user!.id && !isAdmin) {
+          const err = new Error('Unauthorized to modify this donation.');
+          (err as any).statusCode = 403;
+          throw err;
+        }
+
+        if (existing.status !== 'AVAILABLE' && !isAdmin) {
+          const err = new Error(
+            `Cannot edit listing when status is "${existing.status}". Only AVAILABLE listings can be edited.`
+          );
+          (err as any).statusCode = 400;
+          throw err;
+        }
+
+        const nextPrep = parsedData.preparationDate
+          ? new Date(parsedData.preparationDate)
+          : existing.preparationDate;
+        const nextDeadline = parsedData.collectionDeadline
+          ? new Date(parsedData.collectionDeadline)
+          : existing.collectionDeadline;
+
+        if (parsedData.preparationDate || parsedData.collectionDeadline) {
+          if (nextDeadline <= nextPrep) {
+            const err = new Error('Collection deadline must be after the preparation date.');
+            (err as any).statusCode = 400;
+            throw err;
+          }
+          if (parsedData.collectionDeadline && !isAdmin && nextDeadline <= new Date()) {
+            const err = new Error('Collection deadline must be in the future.');
+            (err as any).statusCode = 400;
+            throw err;
+          }
+        }
+
+        // 3. Guarded update under lock
+        const donationUpdate = await tx.donation.updateMany({
+          where: isAdmin ? { id } : { id, status: 'AVAILABLE' },
+          data: {
+            ...parsedData,
+            preparationDate: parsedData.preparationDate ? nextPrep : undefined,
+            collectionDeadline: parsedData.collectionDeadline ? nextDeadline : undefined,
+          },
+        });
+
+        if (donationUpdate.count === 0) {
+          throw new ConflictError('Cannot edit donation: listing status changed concurrently.');
+        }
+
+        return await tx.donation.findUnique({ where: { id } });
       },
-    });
+      { maxWait: 5000, timeout: 10000 }
+    );
 
     res.status(200).json({
       success: true,
       message: 'Donation updated successfully.',
       donation: updated,
     });
-  } catch (error) {
-    console.error('updateDonation error:', error);
-    res.status(500).json({ success: false, message: 'Failed to update donation.' });
+  } catch (error: any) {
+    mapConcurrencyError(error, res, 'Failed to update donation.', 'UPDATE_DONATION');
   }
 };
 

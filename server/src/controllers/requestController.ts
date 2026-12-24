@@ -12,6 +12,7 @@ import {
   setLockTimeout,
   mapConcurrencyError,
 } from '../utils/concurrencyHelper.js';
+import { expireLockedDonation } from '../utils/expirationHelper.js';
 
 const requestBodySchema = z.object({
   donationId: z.string().uuid('Invalid donation ID'),
@@ -54,9 +55,9 @@ export const createRequest = async (req: AuthenticatedRequest, res: Response): P
 
     const { donationId, requestedQuantity, notes, pickupDate } = parseResult.data;
 
-    const donationRequest = await prisma.$transaction(
+    const txResult = await prisma.$transaction(
       async (tx) => {
-        // Set bounded lock timeout if supported
+        // Set bounded lock timeout (re-throws on failure)
         await setLockTimeout(tx);
 
         // 1. Acquire PostgreSQL row lock on Donation FIRST (shared locking protocol)
@@ -76,27 +77,32 @@ export const createRequest = async (req: AuthenticatedRequest, res: Response): P
           throw err;
         }
 
-        // 3. Check expiration against post-lock transaction clock
-        if (new Date(donation.collectionDeadline) <= now) {
-          if (donation.status === 'AVAILABLE' || donation.status === 'REQUESTED') {
-            await tx.donation.updateMany({
-              where: { id: donationId, status: { in: ['AVAILABLE', 'REQUESTED'] } },
-              data: { status: 'EXPIRED' },
-            });
-          }
-          const err = new Error('This food donation has expired and is no longer available for redistribution.');
-          (err as any).statusCode = 400;
-          throw err;
+        // 3. Check if already expired
+        if (donation.status === 'EXPIRED') {
+          return {
+            expired: true as const,
+            message: 'This food donation has expired and is no longer available for redistribution.',
+          };
         }
 
-        // 4. Check if status is available or requested
+        // 4. Check expiration against post-lock transaction clock.
+        // Return (do NOT throw) so EXPIRED status and REJECTED pending requests commit.
+        if (new Date(donation.collectionDeadline) <= now && (donation.status === 'AVAILABLE' || donation.status === 'REQUESTED')) {
+          await expireLockedDonation(tx, donationId, now);
+          return {
+            expired: true as const,
+            message: 'This food donation has expired and is no longer available for redistribution.',
+          };
+        }
+
+        // 5. Check if status is available or requested
         if (donation.status !== 'AVAILABLE' && donation.status !== 'REQUESTED') {
           const err = new Error(`This donation is no longer available (Current status: ${donation.status}).`);
           (err as any).statusCode = 400;
           throw err;
         }
 
-        // 5. Duplicate request check inside transaction under Donation lock
+        // 6. Duplicate request check inside transaction under Donation lock
         const existingRequest = await tx.donationRequest.findFirst({
           where: {
             donationId,
@@ -110,7 +116,7 @@ export const createRequest = async (req: AuthenticatedRequest, res: Response): P
           throw new ConflictError('You have already submitted an active request for this donation.');
         }
 
-        // 6. Guarded update on Donation (Donation first!)
+        // 7. Guarded update on Donation (Donation first!)
         const donationUpdate = await tx.donation.updateMany({
           where: {
             id: donationId,
@@ -124,7 +130,7 @@ export const createRequest = async (req: AuthenticatedRequest, res: Response): P
           throw new ConflictError('Donation status changed or expired concurrently.');
         }
 
-        // 7. Create donation request (DonationRequest second)
+        // 8. Create donation request (DonationRequest second)
         const created = await tx.donationRequest.create({
           data: {
             donationId,
@@ -148,7 +154,7 @@ export const createRequest = async (req: AuthenticatedRequest, res: Response): P
           },
         });
 
-        // 8. Activity log inside transaction
+        // 9. Activity log inside transaction
         await tx.activityLog.create({
           data: {
             userId: req.user!.id,
@@ -157,15 +163,23 @@ export const createRequest = async (req: AuthenticatedRequest, res: Response): P
           },
         });
 
-        return created;
+        return { expired: false as const, request: created };
       },
       { maxWait: 5000, timeout: 10000 }
     );
 
+    if (txResult.expired) {
+      res.status(400).json({
+        success: false,
+        message: txResult.message,
+      });
+      return;
+    }
+
     res.status(201).json({
       success: true,
       message: 'Request submitted successfully! The donor has been notified.',
-      request: donationRequest,
+      request: txResult.request,
     });
   } catch (error: any) {
     mapConcurrencyError(error, res, 'Failed to submit donation request.', 'CREATE_REQUEST');
