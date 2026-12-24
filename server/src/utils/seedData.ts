@@ -2,17 +2,17 @@ import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 
 export async function runDatabaseSeed(prisma: PrismaClient) {
-  const isProduction = process.env.NODE_ENV === 'production';
-  let adminPlainPassword = process.env.ADMIN_PASSWORD;
+  const adminPlainPassword = process.env.ADMIN_PASSWORD;
 
-  if (isProduction) {
-    if (!adminPlainPassword || adminPlainPassword.trim() === '' || adminPlainPassword === 'Admin@123') {
-      throw new Error(
-        'CRITICAL SECURITY CONFIGURATION ERROR: A custom ADMIN_PASSWORD environment variable is required in production. Default password "Admin@123" is forbidden.'
-      );
-    }
-  } else {
-    adminPlainPassword = adminPlainPassword || 'Admin@123';
+  if (
+    !adminPlainPassword ||
+    adminPlainPassword.trim() === '' ||
+    adminPlainPassword.trim() === 'Admin@123' ||
+    adminPlainPassword.trim().length < 12
+  ) {
+    throw new Error(
+      'CRITICAL SECURITY CONFIGURATION ERROR: ADMIN_PASSWORD environment variable (minimum 12 characters, not default "Admin@123") is required in every environment.'
+    );
   }
 
   const defaultPassword = await bcrypt.hash(adminPlainPassword, 10);

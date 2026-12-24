@@ -1,7 +1,6 @@
 import { Response } from 'express';
 import prisma from '../prisma.js';
 import { AuthenticatedRequest } from '../middleware/auth.js';
-import { runDatabaseSeed } from '../utils/seedData.js';
 import {
   validateDonationCancellation,
   ConflictError,

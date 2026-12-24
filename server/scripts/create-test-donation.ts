@@ -63,8 +63,6 @@ async function main() {
   console.log(`   Organization: ${donor.organization || 'N/A'}`);
   console.log(`   Email:        ${donor.email}`);
   console.log(`   User ID:      ${donor.id}`);
-    console.log(`   User ID:      ${donor.id}`);
-  }
 
   // 3. Prepare exact donation timestamps (48 hours from creation)
   const now = new Date();

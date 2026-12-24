@@ -7,25 +7,25 @@ import prisma from '../prisma.js';
  * This runs once on first server cold start (or first Vercel invocation).
  * It is fully idempotent — if an admin already exists, it does nothing.
  * 
- * Requires ADMIN_PASSWORD environment variable in production.
+ * Requires ADMIN_PASSWORD environment variable in every environment (min 12 chars).
  * Never logs or exposes the password.
  */
 export async function bootstrapAdmin(): Promise<void> {
-  const isProduction = process.env.NODE_ENV === 'production';
   const adminPassword = process.env.ADMIN_PASSWORD;
 
-  // In production, ADMIN_PASSWORD is mandatory and must not be the insecure default
-  if (isProduction) {
-    if (!adminPassword || adminPassword.trim() === '' || adminPassword === 'Admin@123') {
-      console.warn(
-        '[bootstrap] ADMIN_PASSWORD not set or insecure in production — skipping admin bootstrap. ' +
-        'Set a strong ADMIN_PASSWORD environment variable to create the admin account.'
-      );
-      return;
-    }
+  // ADMIN_PASSWORD is mandatory in every environment, must not be the insecure default, and must be >= 12 characters
+  if (
+    !adminPassword ||
+    adminPassword.trim() === '' ||
+    adminPassword.trim() === 'Admin@123' ||
+    adminPassword.trim().length < 12
+  ) {
+    console.warn(
+      '[bootstrap] ADMIN_PASSWORD is missing, uses the forbidden default, or is shorter than 12 characters — skipping admin bootstrap. ' +
+      'Set a strong ADMIN_PASSWORD environment variable (minimum 12 characters) to create the admin account.'
+    );
+    return;
   }
-
-  const password = adminPassword || 'Admin@123';
 
   try {
     // Check if ANY admin user already exists — not just the default email
@@ -40,7 +40,7 @@ export async function bootstrapAdmin(): Promise<void> {
     }
 
     // No admin exists — create one
-    const hashedPassword = await bcrypt.hash(password, 10);
+    const hashedPassword = await bcrypt.hash(adminPassword, 10);
 
     await prisma.user.upsert({
       where: { email: 'admin@foodrescue.org' },
