@@ -63,3 +63,4 @@ export async function bootstrapAdmin(): Promise<void> {
     console.error('[bootstrap] Failed to create admin account:', error);
   }
 }
+
