@@ -163,7 +163,9 @@ export const LoginPage: React.FC = () => {
               Sign in to your portal
             </h2>
             <p className="text-xs sm:text-sm text-slate-500 mt-1">
-              Select a quick demo role on the right or enter credentials below.
+              {demoAccounts.length > 0
+                ? 'Select a quick demo role on the right or enter credentials below.'
+                : 'Enter your email and password to sign in.'}
             </p>
           </div>
 

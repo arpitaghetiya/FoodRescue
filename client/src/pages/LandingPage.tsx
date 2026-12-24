@@ -24,6 +24,7 @@ export const LandingPage: React.FC = () => {
   const navigate = useNavigate();
 
   const [availableDonations, setAvailableDonations] = useState<Donation[]>([]);
+  const [totalAvailableCount, setTotalAvailableCount] = useState<number>(0);
   const [loading, setLoading] = useState(true);
   const [demoLoggingIn, setDemoLoggingIn] = useState<string | null>(null);
 
@@ -32,6 +33,11 @@ export const LandingPage: React.FC = () => {
       try {
         const donationsRes = await api.donations.getAvailable().catch(() => null);
         if (donationsRes?.donations) {
+          setTotalAvailableCount(
+            typeof donationsRes.count === 'number'
+              ? donationsRes.count
+              : donationsRes.donations.length
+          );
           // Display a small selection of 3 or 4 available food listings
           setAvailableDonations(donationsRes.donations.slice(0, 4));
         }
@@ -216,7 +222,9 @@ export const LandingPage: React.FC = () => {
             to="/available"
             className="inline-flex items-center text-xs sm:text-sm font-bold text-forest hover:text-darkgreen group"
           >
-            Browse all 12 food listings{' '}
+            {totalAvailableCount > 0
+              ? `Browse all ${totalAvailableCount} food ${totalAvailableCount === 1 ? 'listing' : 'listings'}`
+              : 'Browse food listings'}{' '}
             <ArrowRight className="w-4 h-4 ml-1.5 group-hover:translate-x-1 transition-transform" />
           </Link>
         </div>
@@ -237,7 +245,11 @@ export const LandingPage: React.FC = () => {
         ) : (
           <div className="bg-white rounded-2xl p-10 text-center border border-surface-200 shadow-soft">
             <p className="text-darktext font-bold text-sm">No active listings available right now.</p>
-            <p className="text-xs text-slate-400 mt-1">Check back soon or add a new donation.</p>
+            <p className="text-xs text-slate-400 mt-1">
+              {user?.role === 'DONOR'
+                ? 'Check back soon or add a new donation.'
+                : 'Check back soon for new surplus food listings.'}
+            </p>
           </div>
         )}
       </section>

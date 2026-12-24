@@ -61,6 +61,10 @@ export const BrowseDonationsPage: React.FC = () => {
     fetchDonations();
   };
 
+  const hasActiveFilters = Boolean(
+    search.trim() || selectedCategory !== 'ALL' || locationFilter.trim()
+  );
+
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-10">
       {/* Title Header */}
@@ -138,9 +142,15 @@ export const BrowseDonationsPage: React.FC = () => {
       ) : donations.length === 0 ? (
         <div className="bg-white rounded-3xl p-20 text-center border border-surface-200 shadow-soft">
           <Package className="w-14 h-14 text-slate-300 mx-auto mb-4" />
-          <h3 className="text-lg font-bold text-darktext">No matching food listings found</h3>
+          <h3 className="text-lg font-bold text-darktext">
+            {hasActiveFilters
+              ? 'No matching food listings found'
+              : 'No active food listings available right now'}
+          </h3>
           <p className="text-xs text-slate-400 mt-1 max-w-sm mx-auto">
-            Try adjusting your search criteria or reset your category filter to view all listings.
+            {hasActiveFilters
+              ? 'Try adjusting your search criteria or reset your category filter to view all listings.'
+              : 'Check back soon for new surplus food listings.'}
           </p>
         </div>
       ) : (
