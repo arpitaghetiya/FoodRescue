@@ -76,6 +76,12 @@ export interface Donation {
   pickupInstructions?: string | null;
   status: DonationStatus;
   imageUrl?: string | null;
+  photoPublicId?: string | null;
+  aiSuggestedTitle?: string | null;
+  aiSuggestedCategory?: string | null;
+  aiMatchStatus?: 'MATCH' | 'MISMATCH' | 'NOT_CHECKED';
+  aiMismatchFlagged?: boolean;
+  aiCheckedAt?: string | null;
   createdAt: string;
   updatedAt: string;
   requests?: DonationRequest[];
@@ -128,6 +134,7 @@ export interface AdminStats {
   totalDonations: number;
   availableDonations: number;
   completedDonations: number;
+  flaggedDonations?: number;
   activeRequests: number;
 }
 

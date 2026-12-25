@@ -40,6 +40,7 @@ export const AdminDashboard: React.FC = () => {
   // Filters
   const [userRoleFilter, setUserRoleFilter] = useState('ALL');
   const [donationStatusFilter, setDonationStatusFilter] = useState('ALL');
+  const [flaggedOnly, setFlaggedOnly] = useState(false);
 
   const fetchDashboardData = async () => {
     try {
@@ -51,6 +52,7 @@ export const AdminDashboard: React.FC = () => {
         }).catch(() => null),
         api.admin.getAllDonations({
           status: donationStatusFilter !== 'ALL' ? donationStatusFilter : undefined,
+          flagged: flaggedOnly || undefined,
         }).catch(() => null),
       ]);
 
@@ -66,7 +68,7 @@ export const AdminDashboard: React.FC = () => {
 
   useEffect(() => {
     fetchDashboardData();
-  }, [userRoleFilter, donationStatusFilter]);
+  }, [userRoleFilter, donationStatusFilter, flaggedOnly]);
 
   const handleVerifyNgoSubmit = async () => {
     if (!selectedNgoForAction || !selectedNgoForAction.ngoProfile || !ngoActionStatus) return;
@@ -159,7 +161,11 @@ export const AdminDashboard: React.FC = () => {
           value={stats?.totalDonations ?? '...'}
           icon={UtensilsCrossed}
           color="fresh"
-          subtitle="All platform listings"
+          subtitle={
+            stats?.flaggedDonations
+              ? `${stats.flaggedDonations} flagged AI photo mismatch`
+              : 'All platform listings'
+          }
         />
       </div>
 
@@ -206,6 +212,11 @@ export const AdminDashboard: React.FC = () => {
           >
             <UtensilsCrossed className="w-4 h-4" />
             <span>Manage Donations ({donations.length})</span>
+            {(stats?.flaggedDonations ?? 0) > 0 && (
+              <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">
+                {stats?.flaggedDonations} flagged
+              </span>
+            )}
           </button>
         </div>
 
@@ -340,21 +351,32 @@ export const AdminDashboard: React.FC = () => {
         {/* Tab 3: Manage Donations */}
         {activeTab === 'manageDonations' && (
           <div className="space-y-4">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-sm font-bold text-darktext">All Donations</h2>
-              <div className="flex items-center space-x-2 text-xs">
-                <span className="text-slate-500">Filter Status:</span>
-                <select
-                  value={donationStatusFilter}
-                  onChange={(e) => setDonationStatusFilter(e.target.value)}
-                  className="px-2.5 py-1 rounded-lg border border-surface-200 text-xs bg-surface-50"
-                >
-                  <option value="ALL">All Statuses</option>
-                  <option value="AVAILABLE">Available</option>
-                  <option value="REQUESTED">Requested</option>
-                  <option value="APPROVED">Approved</option>
-                  <option value="COMPLETED">Completed</option>
-                </select>
+              <div className="flex flex-wrap items-center gap-3 text-xs">
+                <label className="inline-flex items-center gap-1.5 cursor-pointer text-amber-900 font-semibold">
+                  <input
+                    type="checkbox"
+                    checked={flaggedOnly}
+                    onChange={(e) => setFlaggedOnly(e.target.checked)}
+                    className="rounded border-amber-300 text-amber-700 focus:ring-amber-500"
+                  />
+                  Flagged AI mismatches only
+                </label>
+                <div className="flex items-center space-x-2">
+                  <span className="text-slate-500">Filter Status:</span>
+                  <select
+                    value={donationStatusFilter}
+                    onChange={(e) => setDonationStatusFilter(e.target.value)}
+                    className="px-2.5 py-1 rounded-lg border border-surface-200 text-xs bg-surface-50"
+                  >
+                    <option value="ALL">All Statuses</option>
+                    <option value="AVAILABLE">Available</option>
+                    <option value="REQUESTED">Requested</option>
+                    <option value="APPROVED">Approved</option>
+                    <option value="COMPLETED">Completed</option>
+                  </select>
+                </div>
               </div>
             </div>
 
@@ -363,6 +385,7 @@ export const AdminDashboard: React.FC = () => {
                 <thead className="bg-surface-50 text-slate-500 uppercase tracking-wider text-[10px] border-b border-surface-200">
                   <tr>
                     <th className="py-2.5 px-3 font-bold">Food Title</th>
+                    <th className="py-2.5 px-3 font-bold">AI Photo Check</th>
                     <th className="py-2.5 px-3 font-bold">Category</th>
                     <th className="py-2.5 px-3 font-bold">Donor</th>
                     <th className="py-2.5 px-3 font-bold">Quantity</th>
@@ -372,8 +395,49 @@ export const AdminDashboard: React.FC = () => {
                 </thead>
                 <tbody className="divide-y divide-surface-100">
                   {donations.map((d) => (
-                    <tr key={d.id} className="hover:bg-surface-50/70">
-                      <td className="py-2.5 px-3 font-bold text-darktext">{d.title}</td>
+                    <tr
+                      key={d.id}
+                      className={
+                        d.aiMismatchFlagged
+                          ? 'bg-amber-50/60 hover:bg-amber-50'
+                          : 'hover:bg-surface-50/70'
+                      }
+                    >
+                      <td className="py-2.5 px-3">
+                        <div className="flex items-center gap-2.5">
+                          {d.imageUrl && (
+                            <img
+                              src={d.imageUrl}
+                              alt={d.title}
+                              className="w-10 h-10 rounded-lg object-cover shrink-0 border border-surface-200"
+                            />
+                          )}
+                          <span className="font-bold text-darktext">{d.title}</span>
+                        </div>
+                      </td>
+                      <td className="py-2.5 px-3">
+                        {d.aiMismatchFlagged ? (
+                          <div className="space-y-0.5">
+                            <span className="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300">
+                              Flagged: AI photo mismatch
+                            </span>
+                            {d.aiSuggestedTitle && (
+                              <div className="text-[10px] text-amber-800">
+                                AI saw: {d.aiSuggestedTitle}
+                                {d.aiSuggestedCategory ? ` (${d.aiSuggestedCategory})` : ''}
+                              </div>
+                            )}
+                          </div>
+                        ) : d.aiMatchStatus === 'MATCH' ? (
+                          <span className="inline-block px-2 py-0.5 rounded-full text-[10px] font-semibold bg-mint/50 text-forest">
+                            Matched
+                          </span>
+                        ) : (
+                          <span className="inline-block px-2 py-0.5 rounded-full text-[10px] font-semibold bg-surface-100 text-slate-600">
+                            Not AI-checked
+                          </span>
+                        )}
+                      </td>
                       <td className="py-2.5 px-3 text-slate-600">{d.category}</td>
                       <td className="py-2.5 px-3 text-slate-600">{d.donor?.organization || d.donor?.name}</td>
                       <td className="py-2.5 px-3 font-semibold text-darkgreen">{d.quantity}</td>

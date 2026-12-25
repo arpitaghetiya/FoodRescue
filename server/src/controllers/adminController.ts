@@ -23,6 +23,7 @@ export const getAdminStats = async (req: AuthenticatedRequest, res: Response): P
       totalDonations,
       availableDonations,
       completedDonations,
+      flaggedDonations,
       activeRequests,
       recentActivities,
     ] = await Promise.all([
@@ -35,6 +36,7 @@ export const getAdminStats = async (req: AuthenticatedRequest, res: Response): P
       prisma.donation.count(),
       prisma.donation.count({ where: { status: 'AVAILABLE' } }),
       prisma.donation.count({ where: { status: 'COMPLETED' } }),
+      prisma.donation.count({ where: { aiMismatchFlagged: true } }),
       prisma.donationRequest.count({ where: { status: 'PENDING' } }),
       prisma.activityLog.findMany({
         take: 15,
@@ -59,6 +61,7 @@ export const getAdminStats = async (req: AuthenticatedRequest, res: Response): P
         totalDonations,
         availableDonations,
         completedDonations,
+        flaggedDonations,
         activeRequests,
       },
       recentActivities,
@@ -209,11 +212,14 @@ export const deleteUser = async (req: AuthenticatedRequest, res: Response): Prom
 
 export const getAllDonationsAdmin = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   try {
-    const { status, search } = req.query;
+    const { status, search, flagged } = req.query;
 
     const whereClause: any = {};
     if (status && status !== 'ALL') {
       whereClause.status = String(status);
+    }
+    if (flagged === 'true') {
+      whereClause.aiMismatchFlagged = true;
     }
     if (search && String(search).trim() !== '') {
       const q = String(search).trim().toLowerCase();

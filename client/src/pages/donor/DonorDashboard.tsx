@@ -249,7 +249,19 @@ export const DonorDashboard: React.FC = () => {
                   <tbody className="divide-y divide-surface-100">
                     {donations.map((d) => (
                       <tr key={d.id} className="hover:bg-surface-50/70 transition-colors">
-                        <td className="py-3.5 px-4 font-bold text-darktext">{d.title}</td>
+                        <td className="py-3.5 px-4 font-bold text-darktext">
+                          <div>{d.title}</div>
+                          {d.aiMismatchFlagged && (
+                            <span className="inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                              Flagged: AI photo mismatch
+                            </span>
+                          )}
+                          {!d.aiMismatchFlagged && d.aiMatchStatus === 'NOT_CHECKED' && (
+                            <span className="inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-surface-100 text-slate-600">
+                              Not AI-checked
+                            </span>
+                          )}
+                        </td>
                         <td className="py-3.5 px-4 text-slate-600">{d.category}</td>
                         <td className="py-3.5 px-4 font-semibold text-darkgreen">{d.quantity}</td>
                         <td className="py-3.5 px-4 text-slate-600">

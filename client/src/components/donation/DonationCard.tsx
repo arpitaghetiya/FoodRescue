@@ -76,9 +76,6 @@ export const DonationCard: React.FC<DonationCardProps> = ({
     return `${date.toLocaleDateString([], { month: 'short', day: 'numeric' })}, ${timeStr}`;
   };
 
-  const defaultImage =
-    'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=800&q=80';
-
   return (
     <motion.div
       whileHover={shouldReduceMotion ? {} : { y: -6, transition: { duration: 0.25 } }}
@@ -86,12 +83,19 @@ export const DonationCard: React.FC<DonationCardProps> = ({
     >
       {/* Image Banner */}
       <div className="relative aspect-[16/10] w-full bg-surface-100 overflow-hidden shrink-0">
-        <img
-          src={imgError || !donation.imageUrl ? defaultImage : donation.imageUrl}
-          alt={donation.title}
-          onError={() => setImgError(true)}
-          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 ease-out"
-        />
+        {!imgError && donation.imageUrl ? (
+          <img
+            src={donation.imageUrl}
+            alt={donation.title}
+            onError={() => setImgError(true)}
+            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 ease-out"
+          />
+        ) : (
+          <div className="w-full h-full flex flex-col items-center justify-center bg-mint/40 text-forest/60">
+            <Utensils className="w-10 h-10 mb-1.5" />
+            <span className="text-[11px] font-semibold">No photo uploaded</span>
+          </div>
+        )}
 
         {/* Gradient overlay on hover */}
         <div className="absolute inset-0 bg-gradient-to-t from-darktext/50 via-transparent to-transparent opacity-60 group-hover:opacity-80 transition-opacity"></div>
@@ -102,6 +106,11 @@ export const DonationCard: React.FC<DonationCardProps> = ({
             <Utensils className="w-3 h-3 text-freshgreen" />
             <span>{donation.category}</span>
           </span>
+          {donation.aiMatchStatus === 'NOT_CHECKED' && (
+            <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-white/90 text-slate-600 shadow-soft backdrop-blur-md">
+              Not AI-checked
+            </span>
+          )}
         </div>
 
         {/* Status Badge top right */}

@@ -82,6 +82,55 @@ export const api = {
         body: JSON.stringify(payload),
       }).then((r) => handleResponse<{ success: boolean; donation: Donation; message: string }>(r)),
 
+    uploadPhoto: (imageDataUrl: string) =>
+      fetch(`${API_BASE}/donations/photo-upload`, {
+        method: 'POST',
+        headers: getHeaders(),
+        body: JSON.stringify({ imageDataUrl }),
+      }).then((r) =>
+        handleResponse<{
+          success: boolean;
+          imageUrl: string;
+          photoPublicId: string;
+          photoToken: string;
+          aiSuggestion: {
+            status: 'OK' | 'UNAVAILABLE';
+            isFood: boolean | null;
+            suggestedTitle: string | null;
+            suggestedCategory: string | null;
+            reason: string | null;
+            warning: string | null;
+          };
+        }>(r)
+      ),
+
+    checkPhoto: (payload: { photoToken: string; title: string; category: string }) =>
+      fetch(`${API_BASE}/donations/photo-check`, {
+        method: 'POST',
+        headers: getHeaders(),
+        body: JSON.stringify(payload),
+      }).then((r) =>
+        handleResponse<{
+          success: boolean;
+          matchStatus: 'MATCH' | 'MISMATCH' | 'NOT_CHECKED';
+          isFood: boolean | null;
+          suggestedTitle: string | null;
+          suggestedCategory: string | null;
+          confidence: 'HIGH' | 'MEDIUM' | 'LOW' | null;
+          reason: string | null;
+          warning: string | null;
+          checkedAt: string | null;
+          checkToken: string;
+        }>(r)
+      ),
+
+    deletePhoto: (photoToken: string) =>
+      fetch(`${API_BASE}/donations/photo`, {
+        method: 'DELETE',
+        headers: getHeaders(),
+        body: JSON.stringify({ photoToken }),
+      }).then((r) => handleResponse<{ success: boolean; message: string }>(r)),
+
     aiDraft: (text: string) =>
       fetch(`${API_BASE}/donations/ai-draft`, {
         method: 'POST',
@@ -182,10 +231,11 @@ export const api = {
         body: JSON.stringify(payload),
       }).then((r) => handleResponse<{ success: boolean; message: string }>(r)),
 
-    getAllDonations: (params?: { status?: string; search?: string }) => {
+    getAllDonations: (params?: { status?: string; search?: string; flagged?: boolean }) => {
       const query = new URLSearchParams();
       if (params?.status && params.status !== 'ALL') query.append('status', params.status);
       if (params?.search) query.append('search', params.search);
+      if (params?.flagged) query.append('flagged', 'true');
       return fetch(`${API_BASE}/admin/donations?${query.toString()}`, {
         headers: getHeaders(),
       }).then((r) => handleResponse<{ success: boolean; count: number; donations: Donation[] }>(r));

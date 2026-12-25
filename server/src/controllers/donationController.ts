@@ -17,6 +17,29 @@ import {
   smartListingInputSchema,
   SmartListingError,
 } from '../utils/smartListing.js';
+import {
+  parseImageDataUrl,
+  sanitizeImageBuffer,
+  ImageValidationError,
+} from '../utils/imageSanitizer.js';
+import {
+  uploadDonationPhoto,
+  deleteDonationPhoto,
+  downloadCloudinaryImageForAi,
+  isValidCloudinaryUrl,
+  CloudinaryError,
+} from '../utils/cloudinary.js';
+import {
+  suggestFoodFromImage,
+  checkPhotoMatchesListing,
+} from '../utils/photoCheck.js';
+import {
+  signPhotoToken,
+  verifyPhotoToken,
+  signPhotoCheckToken,
+  verifyPhotoCheckToken,
+  normalizeTitleForMatch,
+} from '../utils/token.js';
 
 const donationSchema = z.object({
   title: z.string().min(3, 'Title must be at least 3 characters'),
@@ -34,7 +57,35 @@ const donationSchema = z.object({
   }),
   pickupLocation: z.string().min(3, 'Pickup location is required'),
   pickupInstructions: z.string().optional(),
-  imageUrl: z.string().optional(),
+  photoToken: z.string().min(10, 'A real uploaded food photo is required.'),
+  photoCheckToken: z.string().min(10, 'Please run the photo check before publishing.'),
+  acknowledgeMismatch: z.boolean().optional().default(false),
+});
+
+const updateDonationSchema = z.object({
+  title: z.string().min(3, 'Title must be at least 3 characters').optional(),
+  category: z.string().min(2, 'Category is required').optional(),
+  quantity: z.string().min(1, 'Quantity is required').optional(),
+  quantityNumeric: z.number().optional(),
+  description: z.string().min(5, 'Description must be at least 5 characters').optional(),
+  dietaryInfo: z.string().optional(),
+  storageRequirement: z.string().optional(),
+  preparationDate: z
+    .string()
+    .refine((val) => !isNaN(Date.parse(val)), { message: 'Invalid preparation date' })
+    .optional(),
+  collectionDeadline: z
+    .string()
+    .refine((val) => !isNaN(Date.parse(val)), { message: 'Invalid collection deadline' })
+    .optional(),
+  pickupLocation: z.string().min(3, 'Pickup location is required').optional(),
+  pickupInstructions: z.string().optional(),
+});
+
+const photoCheckInputSchema = z.object({
+  photoToken: z.string().min(10, 'Uploaded photo token is required.'),
+  title: z.string().trim().min(3, 'Title must be at least 3 characters').max(120),
+  category: z.string().trim().min(2, 'Category is required').max(60),
 });
 
 export const parseSmartListing = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
@@ -72,6 +123,188 @@ export const parseSmartListing = async (req: AuthenticatedRequest, res: Response
       success: false,
       message: 'AI smart listing failed. Please fill in the form manually.',
     });
+  }
+};
+
+export const uploadDonationPhotoHandler = async (
+  req: AuthenticatedRequest,
+  res: Response
+): Promise<void> => {
+  try {
+    if (!req.user || req.user.role !== 'DONOR') {
+      res.status(403).json({ success: false, message: 'Only registered Donors can upload food photos.' });
+      return;
+    }
+
+    const { buffer, mimeType } = parseImageDataUrl(req.body?.imageDataUrl);
+    const sanitized = sanitizeImageBuffer(buffer, mimeType);
+
+    const { imageUrl, photoPublicId } = await uploadDonationPhoto(sanitized, mimeType);
+
+    // Run optional Gemini suggestion on the stripped image (zero donor PII sent)
+    const aiSuggestion = await suggestFoodFromImage(sanitized, mimeType);
+
+    const photoToken = signPhotoToken({
+      donorId: req.user.id,
+      imageUrl,
+      photoPublicId,
+      mimeType,
+    });
+
+    res.status(200).json({
+      success: true,
+      imageUrl,
+      photoPublicId,
+      photoToken,
+      aiSuggestion,
+    });
+  } catch (error: any) {
+    if (error instanceof ImageValidationError || error instanceof CloudinaryError) {
+      res.status(error.statusCode).json({
+        success: false,
+        message: error.message,
+      });
+      return;
+    }
+    console.error('uploadDonationPhoto error:', error?.name || 'Error');
+    res.status(500).json({
+      success: false,
+      message: 'Failed to process and upload food photo.',
+    });
+  }
+};
+
+export const checkDonationPhotoHandler = async (
+  req: AuthenticatedRequest,
+  res: Response
+): Promise<void> => {
+  try {
+    if (!req.user || req.user.role !== 'DONOR') {
+      res.status(403).json({ success: false, message: 'Only registered Donors can check donation photos.' });
+      return;
+    }
+
+    const parseResult = photoCheckInputSchema.safeParse(req.body);
+    if (!parseResult.success) {
+      res.status(400).json({
+        success: false,
+        message: parseResult.error.errors[0]?.message || 'Invalid photo check input.',
+      });
+      return;
+    }
+
+    const { photoToken, title, category } = parseResult.data;
+    let photo;
+    try {
+      photo = verifyPhotoToken(photoToken);
+    } catch {
+      res.status(400).json({
+        success: false,
+        message: 'Uploaded photo session expired. Please upload the photo again.',
+      });
+      return;
+    }
+
+    if (photo.donorId !== req.user.id || !isValidCloudinaryUrl(photo.imageUrl)) {
+      res.status(403).json({
+        success: false,
+        message: 'This uploaded photo does not belong to your account.',
+      });
+      return;
+    }
+
+    let result;
+    try {
+      const downloaded = await downloadCloudinaryImageForAi(photo.imageUrl);
+      result = await checkPhotoMatchesListing(downloaded.buffer, downloaded.mimeType, {
+        title,
+        category,
+      });
+    } catch {
+      result = {
+        matchStatus: 'NOT_CHECKED' as const,
+        isFood: null,
+        suggestedTitle: null,
+        suggestedCategory: null,
+        confidence: null,
+        reason: null,
+        warning: 'Could not run AI photo check right now. You can still post as "not AI-checked".',
+        checkedAt: null,
+      };
+    }
+
+    const checkToken = signPhotoCheckToken({
+      donorId: req.user.id,
+      photoPublicId: photo.photoPublicId,
+      imageUrl: photo.imageUrl,
+      titleNormalized: normalizeTitleForMatch(title),
+      category,
+      suggestedTitle: result.suggestedTitle,
+      suggestedCategory: result.suggestedCategory,
+      matchStatus: result.matchStatus,
+      checkedAt: result.checkedAt,
+    });
+
+    res.status(200).json({
+      success: true,
+      ...result,
+      checkToken,
+    });
+  } catch (error: any) {
+    console.error('checkDonationPhoto error:', error?.name || 'Error');
+    res.status(500).json({
+      success: false,
+      message: 'Failed to check donation photo.',
+    });
+  }
+};
+
+export const deleteUnusedDonationPhotoHandler = async (
+  req: AuthenticatedRequest,
+  res: Response
+): Promise<void> => {
+  try {
+    if (!req.user || req.user.role !== 'DONOR') {
+      res.status(403).json({ success: false, message: 'Only registered Donors can remove uploaded photos.' });
+      return;
+    }
+
+    const rawToken = req.body?.photoToken;
+    if (typeof rawToken !== 'string' || !rawToken.trim()) {
+      res.status(400).json({ success: false, message: 'Photo token is required.' });
+      return;
+    }
+
+    let photo;
+    try {
+      photo = verifyPhotoToken(rawToken);
+    } catch {
+      res.status(400).json({ success: false, message: 'Invalid or expired photo token.' });
+      return;
+    }
+
+    if (photo.donorId !== req.user.id) {
+      res.status(403).json({ success: false, message: 'Unauthorized to remove this photo.' });
+      return;
+    }
+
+    const inUse = await prisma.donation.findFirst({
+      where: { photoPublicId: photo.photoPublicId },
+      select: { id: true },
+    });
+    if (inUse) {
+      res.status(409).json({
+        success: false,
+        message: 'This photo is already attached to a published listing.',
+      });
+      return;
+    }
+
+    await deleteDonationPhoto(photo.photoPublicId);
+    res.status(200).json({ success: true, message: 'Uploaded photo removed.' });
+  } catch (error: any) {
+    console.error('deleteUnusedDonationPhoto error:', error?.name || 'Error');
+    res.status(500).json({ success: false, message: 'Failed to remove uploaded photo.' });
   }
 };
 
@@ -113,6 +346,66 @@ export const createDonation = async (req: AuthenticatedRequest, res: Response): 
       return;
     }
 
+    // Verify signed photo upload token (enforces real donor-uploaded photo, no stock URLs)
+    let photo;
+    try {
+      photo = verifyPhotoToken(data.photoToken);
+    } catch {
+      res.status(400).json({
+        success: false,
+        message: 'Please upload a real photo of the food before publishing.',
+      });
+      return;
+    }
+
+    if (photo.donorId !== req.user.id || !isValidCloudinaryUrl(photo.imageUrl)) {
+      res.status(403).json({
+        success: false,
+        message: 'Invalid photo upload for this account.',
+      });
+      return;
+    }
+
+    // Verify signed AI check token bound to exact photo, title, and category
+    let check;
+    try {
+      check = verifyPhotoCheckToken(data.photoCheckToken);
+    } catch {
+      res.status(400).json({
+        success: false,
+        message: 'Photo check expired. Please click Publish again to re-check your photo.',
+      });
+      return;
+    }
+
+    if (
+      check.donorId !== req.user.id ||
+      check.photoPublicId !== photo.photoPublicId ||
+      check.titleNormalized !== normalizeTitleForMatch(data.title) ||
+      check.category !== data.category.trim()
+    ) {
+      res.status(409).json({
+        success: false,
+        code: 'PHOTO_CHECK_STALE',
+        message: 'Title or category changed after the photo check. Please re-check before publishing.',
+      });
+      return;
+    }
+
+    if (check.matchStatus === 'MISMATCH' && !data.acknowledgeMismatch) {
+      res.status(409).json({
+        success: false,
+        code: 'PHOTO_MISMATCH',
+        message:
+          'This photo may not match the food name you typed. Choose "Edit & fix" or "Post anyway (flagged for admin)".',
+        aiSuggestedTitle: check.suggestedTitle,
+        aiSuggestedCategory: check.suggestedCategory,
+      });
+      return;
+    }
+
+    const aiMismatchFlagged = check.matchStatus === 'MISMATCH' && Boolean(data.acknowledgeMismatch);
+
     const donation = await prisma.donation.create({
       data: {
         donorId: req.user.id,
@@ -127,7 +420,13 @@ export const createDonation = async (req: AuthenticatedRequest, res: Response): 
         collectionDeadline: deadlineDate,
         pickupLocation: data.pickupLocation,
         pickupInstructions: data.pickupInstructions || null,
-        imageUrl: data.imageUrl || null,
+        imageUrl: photo.imageUrl,
+        photoPublicId: photo.photoPublicId,
+        aiSuggestedTitle: check.suggestedTitle,
+        aiSuggestedCategory: check.suggestedCategory,
+        aiMatchStatus: check.matchStatus,
+        aiMismatchFlagged,
+        aiCheckedAt: check.checkedAt ? new Date(check.checkedAt) : null,
         status: 'AVAILABLE',
       },
       include: {
@@ -143,17 +442,27 @@ export const createDonation = async (req: AuthenticatedRequest, res: Response): 
       },
     });
 
+    const flagNote = aiMismatchFlagged
+      ? ' [FLAGGED: AI photo mismatch]'
+      : check.matchStatus === 'NOT_CHECKED'
+      ? ' [not AI-checked]'
+      : '';
+
     await prisma.activityLog.create({
       data: {
         userId: req.user.id,
-        action: 'DONATION_CREATED',
-        details: `Donor "${req.user.name}" created food listing: "${donation.title}" (${donation.quantity})`,
+        action: aiMismatchFlagged ? 'DONATION_CREATED_FLAGGED' : 'DONATION_CREATED',
+        details: `Donor "${req.user.name}" created food listing: "${donation.title}" (${donation.quantity})${flagNote}`,
       },
     });
 
     res.status(201).json({
       success: true,
-      message: 'Food donation listing created successfully!',
+      message: aiMismatchFlagged
+        ? 'Listing published and flagged for admin review.'
+        : check.matchStatus === 'NOT_CHECKED'
+        ? 'Listing published (marked as not AI-checked).'
+        : 'Food donation listing created successfully!',
       donation,
     });
   } catch (error) {
@@ -206,6 +515,7 @@ export const getAvailableDonations = async (req: AuthenticatedRequest, res: Resp
         collectionDeadline: true,
         status: true,
         imageUrl: true,
+        aiMatchStatus: true,
         createdAt: true,
         updatedAt: true,
         donor: {
@@ -294,6 +604,7 @@ export const getDonationById = async (req: AuthenticatedRequest, res: Response):
         collectionDeadline: true,
         status: true,
         imageUrl: true,
+        aiMatchStatus: true,
         createdAt: true,
         updatedAt: true,
         donor: {
@@ -328,7 +639,7 @@ export const updateDonation = async (req: AuthenticatedRequest, res: Response): 
       return;
     }
 
-    const parseResult = donationSchema.partial().safeParse(req.body);
+    const parseResult = updateDonationSchema.safeParse(req.body);
     if (!parseResult.success) {
       res.status(400).json({
         success: false,
@@ -392,13 +703,31 @@ export const updateDonation = async (req: AuthenticatedRequest, res: Response): 
           }
         }
 
+        // If a donor alters title or category after posting, mark AI match as unchecked
+        // (preserving any existing aiMismatchFlagged flag so it cannot be cleared by editing)
+        const titleOrCategoryChanged =
+          (parsedData.title !== undefined &&
+            normalizeTitleForMatch(parsedData.title) !== normalizeTitleForMatch(existing.title)) ||
+          (parsedData.category !== undefined && parsedData.category !== existing.category);
+
         // 3. Guarded update under lock
         const donationUpdate = await tx.donation.updateMany({
           where: isAdmin ? { id } : { id, status: 'AVAILABLE' },
           data: {
-            ...parsedData,
+            title: parsedData.title,
+            category: parsedData.category,
+            quantity: parsedData.quantity,
+            quantityNumeric: parsedData.quantityNumeric,
+            description: parsedData.description,
+            dietaryInfo: parsedData.dietaryInfo,
+            storageRequirement: parsedData.storageRequirement,
+            pickupLocation: parsedData.pickupLocation,
+            pickupInstructions: parsedData.pickupInstructions,
             preparationDate: parsedData.preparationDate ? nextPrep : undefined,
             collectionDeadline: parsedData.collectionDeadline ? nextDeadline : undefined,
+            ...(titleOrCategoryChanged && !isAdmin
+              ? { aiMatchStatus: 'NOT_CHECKED', aiCheckedAt: null }
+              : {}),
           },
         });
 
@@ -521,4 +850,3 @@ export const cancelDonation = async (req: AuthenticatedRequest, res: Response): 
     mapConcurrencyError(error, res, 'Failed to cancel donation.', 'CANCEL_DONATION');
   }
 };
-

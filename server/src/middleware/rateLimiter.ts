@@ -12,6 +12,12 @@ export const REGISTER_MAX_ATTEMPTS = 5;
 export const AI_DRAFT_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
 export const AI_DRAFT_MAX_ATTEMPTS = 10;
 
+export const PHOTO_UPLOAD_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
+export const PHOTO_UPLOAD_MAX_ATTEMPTS = 15;
+
+export const PHOTO_CHECK_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
+export const PHOTO_CHECK_MAX_ATTEMPTS = 20;
+
 /**
  * Custom client IP key generator:
  * 1. If process.env.VERCEL === '1': reads x-real-ip (one value, trimmed).
@@ -95,6 +101,42 @@ export const aiDraftLimiter = rateLimit({
   message: {
     success: false,
     message: 'You have reached the AI smart listing limit (10 per 15 minutes). Please fill in the form manually.',
+  },
+});
+
+export const photoUploadLimiter = rateLimit({
+  windowMs: PHOTO_UPLOAD_WINDOW_MS,
+  limit: PHOTO_UPLOAD_MAX_ATTEMPTS,
+  skipSuccessfulRequests: false,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  keyGenerator: (req: Request) => {
+    const userId = (req as { user?: { id?: string } }).user?.id;
+    if (userId) return `donor-photo-upload:${userId}`;
+    return resolveClientIpKey(req);
+  },
+  validate: limiterValidation,
+  message: {
+    success: false,
+    message: 'Too many photo uploads (limit: 15 per 15 minutes). Please wait a few minutes and try again.',
+  },
+});
+
+export const photoCheckLimiter = rateLimit({
+  windowMs: PHOTO_CHECK_WINDOW_MS,
+  limit: PHOTO_CHECK_MAX_ATTEMPTS,
+  skipSuccessfulRequests: false,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  keyGenerator: (req: Request) => {
+    const userId = (req as { user?: { id?: string } }).user?.id;
+    if (userId) return `donor-photo-check:${userId}`;
+    return resolveClientIpKey(req);
+  },
+  validate: limiterValidation,
+  message: {
+    success: false,
+    message: 'Too many photo checks (limit: 20 per 15 minutes). Please try again in a few minutes.',
   },
 });
 

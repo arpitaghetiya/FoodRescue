@@ -59,6 +59,22 @@ export const DonationDetailsModal: React.FC<DonationDetailsModalProps> = ({
             <p className="text-slate-600 mt-1 leading-relaxed">{donation.description}</p>
           </div>
 
+          {donation.aiMatchStatus === 'NOT_CHECKED' && (
+            <div className="p-3 rounded-xl bg-surface-50 border border-surface-200 text-[11px] text-slate-600">
+              Photo status: <strong>Not AI-checked</strong> (posted manually without AI photo matching). AI never checks food safety.
+            </div>
+          )}
+          {donation.aiMatchStatus === 'MATCH' && (
+            <div className="p-3 rounded-xl bg-mint/30 border border-mint text-[11px] text-forest">
+              Photo matched the food title via AI. <strong>Note:</strong> AI only checks name/photo match — never food safety.
+            </div>
+          )}
+          {donation.aiMatchStatus === 'MISMATCH' && (
+            <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-800">
+              Photo was flagged as a possible name mismatch and queued for admin review.
+            </div>
+          )}
+
           <div className="pt-3 border-t border-surface-100 space-y-2 text-xs">
             <div className="flex items-center">
               <Clock className="w-4 h-4 mr-2 text-orange shrink-0" />

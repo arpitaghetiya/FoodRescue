@@ -55,10 +55,16 @@ model Donation {
   collectionDeadline DateTime
   pickupLocation     String
   pickupInstructions String?
-  status             String            @default("AVAILABLE") // "AVAILABLE", "REQUESTED", "APPROVED", "PICKUP_SCHEDULED", "COLLECTED", "COMPLETED", "REJECTED", "EXPIRED", "CANCELLED"
-  imageUrl           String?
-  createdAt          DateTime          @default(now())
-  updatedAt          DateTime          @updatedAt
+  status              String            @default("AVAILABLE") // "AVAILABLE", "REQUESTED", "APPROVED", "PICKUP_SCHEDULED", "COLLECTED", "COMPLETED", "REJECTED", "EXPIRED", "CANCELLED"
+  imageUrl            String?
+  photoPublicId       String?
+  aiSuggestedTitle    String?
+  aiSuggestedCategory String?
+  aiMatchStatus       String            @default("NOT_CHECKED") // "MATCH", "MISMATCH", "NOT_CHECKED"
+  aiMismatchFlagged   Boolean           @default(false)
+  aiCheckedAt         DateTime?
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
 
   requests           DonationRequest[]
 }

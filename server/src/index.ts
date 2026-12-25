@@ -52,7 +52,14 @@ app.use(
     optionsSuccessStatus: 200,
   })
 );
-app.use(express.json());
+const defaultJsonParser = express.json({ limit: '100kb' });
+app.use((req, res, next) => {
+  // Let photo-upload route parse its own larger JSON body (still under Vercel's 4.5 MB cap)
+  if (req.method === 'POST' && req.path.replace(/\/+$/, '').endsWith('/donations/photo-upload')) {
+    return next();
+  }
+  return defaultJsonParser(req, res, next);
+});
 
 // Root & Health Checks
 app.get('/', (req, res) => {
