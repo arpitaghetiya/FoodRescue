@@ -49,19 +49,19 @@ export const Navbar: React.FC = () => {
   return (
     <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-surface-200/80 shadow-xs transition-all">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-20">
+        <div className="flex items-center justify-between h-16 sm:h-20">
           {/* Logo & Brand */}
-          <Link to="/" className="flex items-center space-x-3 group">
-            <div className="w-10 h-10 rounded-2xl bg-forest flex items-center justify-center text-white shadow-soft group-hover:bg-darkgreen transition-all duration-300">
+          <Link to="/" className="flex items-center space-x-2.5 sm:space-x-3 group min-w-0">
+            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-forest flex items-center justify-center text-white shadow-soft group-hover:bg-darkgreen transition-all duration-300 shrink-0">
               <HeartHandshake className="w-5 h-5 text-mint" />
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="flex items-center space-x-1.5">
-                <span className="text-xl sm:text-2xl font-extrabold tracking-tight text-forest">
+                <span className="text-lg sm:text-2xl font-extrabold tracking-tight text-forest">
                   Food<span className="text-freshgreen">Rescue</span>
                 </span>
               </div>
-              <span className="block text-[10px] uppercase tracking-widest font-bold text-darktext/50 -mt-1">
+              <span className="block text-[9px] sm:text-[10px] uppercase tracking-widest font-bold text-darktext/50 -mt-1 truncate">
                 Food Donation Platform
               </span>
             </div>

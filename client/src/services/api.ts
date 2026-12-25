@@ -276,18 +276,19 @@ export const api = {
       }).then((r) => handleResponse<{ success: boolean; message: string }>(r)),
   },
 
-  // Public stats
+  // Public stats (real database counts only)
   stats: {
     getPublicSummary: () =>
       fetch(`${API_BASE}/stats/public-summary`).then((r) =>
         handleResponse<{
           success: boolean;
           stats: {
-            totalMealsRescued: number;
-            activeDonors: number;
-            partnerNgos: number;
-            co2SavedKg: number;
+            totalDonations: number;
+            completedDonations: number;
             activeListingsCount: number;
+            activeDonors: number;
+            registeredNgos: number;
+            verifiedNgos: number;
           };
         }>(r)
       ),

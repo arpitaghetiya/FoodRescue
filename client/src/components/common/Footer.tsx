@@ -16,7 +16,7 @@ export const Footer: React.FC = () => {
               <span className="inline-block w-2 h-2 rounded-full bg-freshgreen animate-pulse"></span>
               <span className="font-bold text-white">Sample Evaluation Accounts:</span>
               <span className="text-mint/90 hidden md:inline">
-                Donor (`donor.green@foodrescue.org`), NGO (`ngo.hope@foodrescue.org`)
+                Donor (donor.green@foodrescue.org), NGO (ngo.hope@foodrescue.org)
               </span>
             </div>
             <Link

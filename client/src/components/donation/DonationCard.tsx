@@ -104,27 +104,28 @@ export const DonationCard: React.FC<DonationCardProps> = ({
         {/* Gradient overlay on hover */}
         <div className="absolute inset-0 bg-gradient-to-t from-darktext/50 via-transparent to-transparent opacity-60 group-hover:opacity-80 transition-opacity"></div>
 
-        {/* Category Badge top left */}
-        <div className="absolute top-3.5 left-3.5 flex flex-wrap gap-1.5 z-10">
-          <span className="px-3 py-1 rounded-full text-xs font-bold bg-white/95 text-forest shadow-soft backdrop-blur-md flex items-center space-x-1">
-            <Utensils className="w-3 h-3 text-freshgreen" />
-            <span>{donation.category}</span>
-          </span>
-          {donation.aiMatchStatus === 'NOT_CHECKED' && (
-            <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-white/90 text-slate-600 shadow-soft backdrop-blur-md">
-              Not AI-checked
+        {/* Top Badges Row — wraps cleanly on narrow mobile screens */}
+        <div className="absolute top-3 left-3 right-3 flex items-start justify-between gap-2 z-10 pointer-events-none">
+          <div className="flex flex-wrap gap-1.5 min-w-0">
+            <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-white/95 text-forest shadow-soft backdrop-blur-md flex items-center space-x-1 max-w-full">
+              <Utensils className="w-3 h-3 text-freshgreen shrink-0" />
+              <span className="truncate">{donation.category}</span>
             </span>
-          )}
-        </div>
+            {donation.aiMatchStatus === 'NOT_CHECKED' && (
+              <span className="px-2 py-1 rounded-full text-[10px] font-bold bg-white/90 text-slate-600 shadow-soft backdrop-blur-md whitespace-nowrap">
+                Not AI-checked
+              </span>
+            )}
+          </div>
 
-        {/* Status Badge top right */}
-        <div className="absolute top-3.5 right-3.5 z-10 flex flex-col items-end gap-1.5">
-          <StatusBadge status={donation.status} size="sm" />
-          {typeof matchScore === 'number' && (
-            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-forest text-mint shadow-soft">
-              {matchScore}% match
-            </span>
-          )}
+          <div className="flex flex-col items-end gap-1.5 shrink-0">
+            <StatusBadge status={donation.status} size="sm" />
+            {typeof matchScore === 'number' && (
+              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-forest text-mint shadow-soft whitespace-nowrap">
+                {matchScore}% match
+              </span>
+            )}
+          </div>
         </div>
 
         {/* Expiry Warning Overlay */}

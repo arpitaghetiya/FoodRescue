@@ -5,25 +5,37 @@ const router = Router();
 
 router.get('/public-summary', async (req: Request, res: Response) => {
   try {
-    const [donationsCount, completedCount, donorsCount, ngosCount] = await Promise.all([
+    const now = new Date();
+    const [
+      totalDonations,
+      completedDonations,
+      activeListingsCount,
+      activeDonors,
+      registeredNgos,
+      verifiedNgos,
+    ] = await Promise.all([
       prisma.donation.count(),
       prisma.donation.count({ where: { status: 'COMPLETED' } }),
+      prisma.donation.count({
+        where: {
+          status: 'AVAILABLE',
+          collectionDeadline: { gt: now },
+        },
+      }),
       prisma.user.count({ where: { role: 'DONOR' } }),
       prisma.user.count({ where: { role: 'NGO' } }),
+      prisma.ngoProfile.count({ where: { verificationStatus: 'VERIFIED' } }),
     ]);
-
-    // Calculate approximate meals saved (assuming ~25 meals per donation record avg + baseline demo impact)
-    const baseMeals = 12500;
-    const dynamicMeals = (donationsCount * 28) + (completedCount * 45);
 
     res.status(200).json({
       success: true,
       stats: {
-        totalMealsRescued: baseMeals + dynamicMeals,
-        activeDonors: donorsCount + 42,
-        partnerNgos: ngosCount + 28,
-        co2SavedKg: Math.round((baseMeals + dynamicMeals) * 1.9),
-        activeListingsCount: await prisma.donation.count({ where: { status: 'AVAILABLE' } }),
+        totalDonations,
+        completedDonations,
+        activeListingsCount,
+        activeDonors,
+        registeredNgos,
+        verifiedNgos,
       },
     });
   } catch (error) {
@@ -33,4 +45,3 @@ router.get('/public-summary', async (req: Request, res: Response) => {
 });
 
 export default router;
-

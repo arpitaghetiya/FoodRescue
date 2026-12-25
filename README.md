@@ -14,14 +14,25 @@ FoodRescue connects food donors (restaurants, bakeries, hotels, caterers) with v
 ## Features
 
 - **Role-based portals:** Public browsing, **Food Donor**, **Verified NGO**, and **Admin** dashboards.
-- **Public browsing without PII:** `GET /api/donations/available` and `GET /api/donations/:id` strip donor email, phone, and pickup address.
+- **Public browsing without PII:** `GET /api/donations/available`, `GET /api/donations/:id`, and `GET /api/donations/recommended` strip donor email, phone, `photoPublicId`, and pickup street address.
+- **Real database counts on home page:** `GET /api/stats/public-summary` returns live PostgreSQL counts (`activeListingsCount`, `completedDonations`, `activeDonors`, `verifiedNgos`, `registeredNgos`, `totalDonations`) with no hardcoded baselines or offsets.
+- **Real food photo upload, EXIF stripping & AI photo check (free tier):**
+  - Every new donation requires a real uploaded photo (`JPG`, `PNG`, or `WebP`; no stock presets or arbitrary URLs).
+  - Browser-side `<canvas>` resizing (max 1280px, JPEG) plus server-side binary metadata stripping remove EXIF/GPS/XMP/IPTC/comment segments before storing on Cloudinary (`foodrescue/donations/`).
+  - Signed domain-separated `photoToken` and `photoCheckToken` prevent login/photo token confusion, upload bypass, and title bait-and-switch.
+  - Google Gemini (`gemini-3.5-flash-lite`) receives **only** the resized photo and typed title/category (zero donor PII), suggests a name/category, and warns on mismatch — offering both **`Edit & fix`** and **`Post anyway (flagged for admin)`**. AI **never** judges food safety. If AI is unavailable, listings post clearly marked **`not AI-checked`**.
+  - Donors see an explicit privacy notice telling them photos are sent to Google's AI and not to include people, faces, or personal details.
+- **Rule-based NGO recommendations ("Recommended for you"):**
+  - `GET /api/donations/recommended` ranks active listings `0–100` using service area match (`0–35`, computed privately server-side against `pickupLocation`), preferred category or past claim history (`0–30`), quantity/capacity fit (`0–20`), and pickup urgency (`0–15`), with a one-line explanation.
+  - Configurable via **Match Preferences** (`GET`/`PUT /api/auth/ngo-preferences`).
+  - **100% deterministic — works even when Gemini is unavailable or unconfigured.**
 - **Verified NGO gating:** Public registration creates NGOs as `PENDING`. Unverified NGOs can browse listings, while claiming is blocked in both the UI and the API (`403`) until an admin verifies the account.
 - **Full donation lifecycle:** `AVAILABLE` → `REQUESTED` → `APPROVED` → `PICKUP_SCHEDULED` → `COLLECTED` → `COMPLETED`, plus `REJECTED`, `CANCELLED`, and `EXPIRED` with role checks and state-machine validation.
 - **Automatic expiry:** A `CRON_SECRET`-protected Vercel Hobby daily cron job (`0 0 * * *`, `GET /api/cron/expire-donations`) plus lazy expiry on listing reads and `createRequest` marks past-deadline `AVAILABLE` and `REQUESTED` donations as `EXPIRED` and marks their `PENDING` requests `REJECTED` with `"Donation collection deadline passed before approval."`. Approved and scheduled pickups are never auto-expired.
 - **Concurrency protection:** Row-level PostgreSQL locking prevents double claims and races (see [How Double Claims Are Prevented](#how-double-claims-are-prevented)).
 - **Optional AI Smart Fill (free tier):** On the Create Donation form, donors can type one sentence in English or Hinglish. The backend calls Google Gemini (`gemini-3.5-flash-lite`) to pre-fill title, category, quantity, preparation time, and deadline in `Asia/Kolkata` (IST) for review. Unclear, past, or pre-preparation deadlines are left empty. The form **never auto-submits**, and the manual form always works if AI is unavailable or unconfigured.
-- **Rate limiting:** `express-rate-limit` protects `POST /api/auth/login` (10 failed/15 min), `POST /api/auth/register` (5/15 min), and `POST /api/donations/ai-draft` (10/15 min per donor). *(Uses in-memory counters; on serverless platforms limits are per warm instance.)*
-- **Admin management:** Dashboard stats, user listing/deletion, NGO verification (`VERIFIED` / `REJECTED`), donation oversight, and safe donation removal.
+- **Rate limiting:** `express-rate-limit` protects `POST /api/auth/login` (10 failed/15 min), `POST /api/auth/register` (5/15 min), `POST /api/donations/ai-draft` (10/15 min per donor), `POST /api/donations/photo-upload` (15/15 min per donor), and `POST /api/donations/photo-check` (20/15 min per donor). *(Uses in-memory counters; on serverless platforms limits are per warm instance.)*
+- **Admin management:** Dashboard stats (including flagged AI photo mismatch count and filter), user listing/deletion, NGO verification (`VERIFIED` / `REJECTED`), donation oversight with thumbnail & typed vs AI-suggested name, and safe donation removal.
 - **Hardened admin bootstrap:** `ADMIN_PASSWORD` is required in every environment (minimum 12 characters, never the old default); otherwise startup logs a warning and skips admin creation.
 - **Activity logging:** Records key actions (`USER_REGISTERED`, `DONATION_CREATED`, `REQUEST_SUBMITTED`, `REQUEST_APPROVED`, `REQUEST_REJECTED`, `PICKUP_SCHEDULED`, `FOOD_COLLECTED`, `DONATION_COMPLETED`, `REQUEST_CANCELLED`, `DONATION_CANCELLED`, `DONATION_REMOVED_BY_ADMIN`, `NGO_VERIFIED`, `NGO_REJECTED`, `USER_DELETED`).
 
@@ -35,7 +46,9 @@ FoodRescue connects food donors (restaurants, bakeries, hotels, caterers) with v
 | Backend | Node.js (ESM), Express 4, TypeScript 5 |
 | Validation & Security | Zod, `jsonwebtoken` (JWT), `bcryptjs`, `express-rate-limit` 8 |
 | Database & ORM | PostgreSQL (Neon), Prisma 5 (`schema.prisma` for PostgreSQL, `schema.sqlite.prisma` for local SQLite option) |
+| Image Storage | Cloudinary (free tier, signed REST upload/delete, zero extra SDK) |
 | AI (Optional, Free Tier) | Google Gemini REST API (`gemini-3.5-flash-lite` via `GEMINI_MODEL`, native `fetch`, no paid SDK) |
+| Matching | Deterministic rule-based scorer (`server/src/utils/ngoMatching.ts`, zero AI dependency) |
 | Hosting & Cron | Vercel (separate client and server projects), Vercel Hobby daily cron (`0 0 * * *`) |
 | Automated Testing | Local PostgreSQL concurrency/expiry script, offline unit checks, Playwright E2E, 30-sentence AI eval script |
 
@@ -52,12 +65,14 @@ flowchart LR
     DB["Neon PostgreSQL\n(via Prisma ORM)"]
     CRON["Vercel Hobby Cron\n(0 0 * * *, CRON_SECRET)"]
     AI["Google Gemini API\n(gemini-3.5-flash-lite, Free Tier)"]
+    CLD["Cloudinary\n(Free Tier Photo Storage)"]
 
     U --> C
     C -->|"HTTPS / JSON + Bearer JWT"| A
     A --> RL
     RL --> DB
-    A -->|"Optional Smart Fill\n(x-goog-api-key header)"| AI
+    A -->|"EXIF-stripped photo\n(signed REST)"| CLD
+    A -->|"Smart Fill & Photo Check\n(x-goog-api-key, no donor PII)"| AI
     CRON -->|"GET /api/cron/expire-donations"| A
 ```
 
@@ -70,8 +85,8 @@ Five Prisma models in `server/prisma/schema.prisma`:
 | Table | Purpose |
 |---|---|
 | `User` | Accounts and roles (`DONOR`, `NGO`, `ADMIN`) |
-| `NgoProfile` | NGO registration number, mission, operational areas, and `verificationStatus` (`PENDING`, `VERIFIED`, `REJECTED`) |
-| `Donation` | Surplus food listings, preparation time, collection deadline, location, and lifecycle status |
+| `NgoProfile` | NGO registration number, mission, operational areas, matching preferences (`preferredCategories`, `typicalServingMin`, `typicalServingMax`), and `verificationStatus` (`PENDING`, `VERIFIED`, `REJECTED`) |
+| `Donation` | Surplus food listings, preparation time, collection deadline, location, Cloudinary photo fields (`imageUrl`, `photoPublicId`), AI photo check fields (`aiSuggestedTitle`, `aiSuggestedCategory`, `aiMatchStatus`, `aiMismatchFlagged`, `aiCheckedAt`), and lifecycle status |
 | `DonationRequest` | NGO requests, notes, donor response note, pickup/collection/completion timestamps, and status |
 | `ActivityLog` | Audit trail of platform actions |
 
@@ -139,6 +154,27 @@ GEMINI_MODEL=gemini-3.5-flash-lite npx tsx scripts/eval-smart-listing.ts
 
 ---
 
+## AI Photo-Name Matching Evaluation Results
+
+Tested with `gemini-3.5-flash-lite` on **15 real food photos downloaded from Wikimedia Commons** (mostly common Indian dishes, reuse-friendly CC/Public Domain licences, visually checked for label match, no people, and no AI-generated images). **These are Wikimedia test photos, not donor photos.** Labels and deliberate wrong pairs were locked **before** calling Gemini and never altered afterwards. Each photo went through the real EXIF-strip → Cloudinary upload → `w_640` resized JPEG → Gemini vision pipeline (all 15 test uploads deleted afterwards).
+
+| Metric | Measured Result |
+|---|---:|
+| Correct name + photo pairs matched (`MATCH`) | **15/15 (100.0%)** |
+| Wrong name + photo pairs caught (`MISMATCH`) | **15/15 (100.0%)** |
+| Overall pair classification | **30/30 (100.0%)** |
+| Exact suggested category (correct pairs) | **14/15 (93.3%)** |
+| Photos containing EXIF/metadata before → after stripping | **6/15 → 0/15** |
+| `NOT_CHECKED` errors / `429` daily quota hits | **0 / 0** |
+
+**Honest notes and caveats:**
+- The single category mismatch was `naan_bread.jpg`, which visibly includes curry beside the naan; Gemini returned `"Naan Bread and Curry"` (`Cooked Meals`) instead of `Bakery & Bread`.
+- On the wrong-pair call for `paneer_tikka.jpg` (dim lighting), Gemini caught the mismatch against `"Mangoes"` but misnamed the skewers `"Grilled meat skewers"`.
+- Curated Wikimedia photos are cleaner than dim kitchen phone photos and used mostly distinct cross-dish wrong pairs rather than look-alike items (e.g., *paneer* vs *tofu*).
+- AI checks name/photo match only and **never** judges food safety, freshness, or edibility.
+
+---
+
 ## Local Setup
 
 ### Prerequisites
@@ -168,6 +204,9 @@ Copy `server/.env.example` to `server/.env` and `client/.env.example` to `client
 - `CRON_SECRET` — secret token required by `GET /api/cron/expire-donations`
 - `GEMINI_API_KEY` — *(optional)* Google AI Studio free-tier API key
 - `GEMINI_MODEL` — *(optional)* e.g. `gemini-3.5-flash-lite`
+- `CLOUDINARY_CLOUD_NAME` — Cloudinary free-tier cloud name (required for uploading new donation photos)
+- `CLOUDINARY_API_KEY` — Cloudinary free-tier API key
+- `CLOUDINARY_API_SECRET` — Cloudinary free-tier API secret
 
 **Client variables (`client/.env` — names only):**
 - `VITE_API_URL` — backend URL (e.g. `http://localhost:5000/api`)
@@ -205,7 +244,8 @@ cd client && npm run build
 ## Known Limitations
 
 - Rate limiting uses `express-rate-limit`'s default in-memory store, so counters on Vercel serverless are per warm instance and reset on cold starts.
-- No email/SMS/push notifications are built; donors and NGOs check status inside the app.
+- NGO matching currently uses text-based area overlap; geocoding, Haversine distance in km, and exact-address gating for approved pickups are planned next.
+- No email/SMS/push notifications, email verification, or password reset are built yet; donors and NGOs check status inside the app.
 - No automated backup script is stored in the repo; configure backups separately (e.g. Neon plan backups or external scheduled `pg_dump`).
 - Vercel Hobby cron runs once per day (`0 0 * * *`); lazy expiration on listing reads and `createRequest` handles sub-day expiry.
 

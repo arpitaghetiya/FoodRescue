@@ -857,17 +857,17 @@ export const CreateDonationPage: React.FC = () => {
           </div>
 
           {/* Submit Action */}
-          <div className="pt-6 border-t border-surface-100 flex items-center justify-end space-x-3">
+          <div className="pt-6 border-t border-surface-100 flex flex-col-reverse sm:flex-row sm:items-center justify-end gap-2.5 sm:gap-3">
             <Link
               to="/donor"
-              className="px-5 py-3 text-xs font-bold text-slate-600 hover:bg-surface-100 rounded-xl transition-colors"
+              className="w-full sm:w-auto text-center px-5 py-3 min-h-[44px] flex items-center justify-center text-xs font-bold text-slate-600 hover:bg-surface-100 rounded-xl transition-colors"
             >
               Cancel
             </Link>
             <button
               type="submit"
               disabled={isSubmitting || photoUploading}
-              className="px-8 py-3.5 text-xs sm:text-sm font-bold text-mint bg-forest hover:bg-darkgreen rounded-2xl transition-all shadow-soft-lg active:scale-95 disabled:opacity-50"
+              className="w-full sm:w-auto px-8 py-3.5 min-h-[46px] text-xs sm:text-sm font-bold text-mint bg-forest hover:bg-darkgreen rounded-2xl transition-all shadow-soft-lg active:scale-95 disabled:opacity-50"
             >
               {isSubmitting ? 'Checking photo & publishing...' : 'Publish Food Donation'}
             </button>

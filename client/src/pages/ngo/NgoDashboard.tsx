@@ -142,7 +142,7 @@ export const NgoDashboard: React.FC = () => {
     try {
       setPrefsSaving(true);
       await api.auth.updateNgoPreferences({
-        operationalAreas: prefAreas.trim(),
+        operationalAreas: prefAreas.trim() || null,
         preferredCategories: prefCategories,
         typicalServingMin: minVal,
         typicalServingMax: maxVal,
@@ -309,15 +309,14 @@ export const NgoDashboard: React.FC = () => {
 
       {/* Tab Navigation */}
       <div className="bg-white rounded-2xl p-6 border border-surface-200 shadow-soft space-y-6">
-        <div className="flex items-center space-x-2 border-b border-surface-100 pb-4">
+        <div className="flex flex-wrap items-center gap-2 border-b border-surface-100 pb-4">
           <button
             type="button"
             onClick={() => setActiveTab('browse')}
-            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all flex items-center space-x-2 ${
-              activeTab === 'browse'
-                ? 'bg-forest text-mint shadow-xs'
-                : 'text-darktext/70 hover:text-forest hover:bg-surface-50'
-            }`}
+            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all flex items-center space-x-2 ${activeTab === 'browse'
+              ? 'bg-forest text-mint shadow-xs'
+              : 'text-darktext/70 hover:text-forest hover:bg-surface-50'
+              }`}
           >
             <Package className="w-4 h-4" />
             <span>Browse Available Food ({availableDonations.length})</span>
@@ -326,11 +325,10 @@ export const NgoDashboard: React.FC = () => {
           <button
             type="button"
             onClick={() => setActiveTab('requests')}
-            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all flex items-center space-x-2 ${
-              activeTab === 'requests'
-                ? 'bg-forest text-mint shadow-xs'
-                : 'text-darktext/70 hover:text-forest hover:bg-surface-50'
-            }`}
+            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all flex items-center space-x-2 ${activeTab === 'requests'
+              ? 'bg-forest text-mint shadow-xs'
+              : 'text-darktext/70 hover:text-forest hover:bg-surface-50'
+              }`}
           >
             <Inbox className="w-4 h-4" />
             <span>My Requests ({myRequests.length})</span>
@@ -348,11 +346,10 @@ export const NgoDashboard: React.FC = () => {
                     key={cat}
                     type="button"
                     onClick={() => setSelectedCategory(cat)}
-                    className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all ${
-                      selectedCategory === cat
-                        ? 'bg-forest text-mint'
-                        : 'bg-surface-100 text-darktext/70 hover:bg-surface-200'
-                    }`}
+                    className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all ${selectedCategory === cat
+                      ? 'bg-forest text-mint'
+                      : 'bg-surface-100 text-darktext/70 hover:bg-surface-200'
+                      }`}
                   >
                     {cat === 'ALL' ? 'All Categories' : cat}
                   </button>
@@ -505,11 +502,10 @@ export const NgoDashboard: React.FC = () => {
                     key={cat}
                     type="button"
                     onClick={() => togglePrefCategory(cat)}
-                    className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
-                      active
-                        ? 'bg-forest text-mint border-forest'
-                        : 'bg-surface-50 text-darktext border-surface-200 hover:bg-surface-100'
-                    }`}
+                    className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${active
+                      ? 'bg-forest text-mint border-forest'
+                      : 'bg-surface-50 text-darktext border-surface-200 hover:bg-surface-100'
+                      }`}
                   >
                     {cat}
                   </button>
