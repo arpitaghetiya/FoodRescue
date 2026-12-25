@@ -12,6 +12,11 @@ import {
   mapConcurrencyError,
 } from '../utils/concurrencyHelper.js';
 import { expireOutdatedListings } from '../utils/expirationHelper.js';
+import {
+  extractSmartListingDraft,
+  smartListingInputSchema,
+  SmartListingError,
+} from '../utils/smartListing.js';
 
 const donationSchema = z.object({
   title: z.string().min(3, 'Title must be at least 3 characters'),
@@ -31,6 +36,44 @@ const donationSchema = z.object({
   pickupInstructions: z.string().optional(),
   imageUrl: z.string().optional(),
 });
+
+export const parseSmartListing = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+  try {
+    if (!req.user || req.user.role !== 'DONOR') {
+      res.status(403).json({ success: false, message: 'Only registered Donors can use AI smart listing.' });
+      return;
+    }
+
+    const parseResult = smartListingInputSchema.safeParse(req.body);
+    if (!parseResult.success) {
+      res.status(400).json({
+        success: false,
+        message: parseResult.error.errors[0]?.message || 'Please enter a valid food description.',
+      });
+      return;
+    }
+
+    const result = await extractSmartListingDraft(parseResult.data.text);
+    res.status(200).json({
+      success: true,
+      ...result,
+    });
+  } catch (error: any) {
+    if (error instanceof SmartListingError) {
+      res.status(error.statusCode).json({
+        success: false,
+        message: error.message,
+        isDailyQuota: error.isDailyQuota || undefined,
+      });
+      return;
+    }
+    console.error('parseSmartListing error:', error?.name || 'Error');
+    res.status(502).json({
+      success: false,
+      message: 'AI smart listing failed. Please fill in the form manually.',
+    });
+  }
+};
 
 export const createDonation = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   try {

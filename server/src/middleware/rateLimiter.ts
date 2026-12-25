@@ -9,6 +9,9 @@ export const LOGIN_MAX_ATTEMPTS = 10;
 export const REGISTER_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
 export const REGISTER_MAX_ATTEMPTS = 5;
 
+export const AI_DRAFT_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
+export const AI_DRAFT_MAX_ATTEMPTS = 10;
+
 /**
  * Custom client IP key generator:
  * 1. If process.env.VERCEL === '1': reads x-real-ip (one value, trimmed).
@@ -74,6 +77,24 @@ export const registerLimiter = rateLimit({
   message: {
     success: false,
     message: 'Too many registration attempts. Please try again in a few minutes.',
+  },
+});
+
+export const aiDraftLimiter = rateLimit({
+  windowMs: AI_DRAFT_WINDOW_MS,
+  limit: AI_DRAFT_MAX_ATTEMPTS,
+  skipSuccessfulRequests: false,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  keyGenerator: (req: Request) => {
+    const userId = (req as { user?: { id?: string } }).user?.id;
+    if (userId) return `donor:${userId}`;
+    return resolveClientIpKey(req);
+  },
+  validate: limiterValidation,
+  message: {
+    success: false,
+    message: 'You have reached the AI smart listing limit (10 per 15 minutes). Please fill in the form manually.',
   },
 });
 

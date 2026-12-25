@@ -6,8 +6,10 @@ import {
   getDonationById,
   updateDonation,
   cancelDonation,
+  parseSmartListing,
 } from '../controllers/donationController.js';
 import { authenticate, authorize } from '../middleware/auth.js';
+import { aiDraftLimiter } from '../middleware/rateLimiter.js';
 
 const router = Router();
 
@@ -15,6 +17,7 @@ const router = Router();
 router.get('/available', getAvailableDonations);
 
 // Donor-specific routes
+router.post('/ai-draft', authenticate, authorize(['DONOR']), aiDraftLimiter, parseSmartListing);
 router.post('/', authenticate, authorize(['DONOR']), createDonation);
 router.get('/my', authenticate, authorize(['DONOR']), getMyDonations);
 

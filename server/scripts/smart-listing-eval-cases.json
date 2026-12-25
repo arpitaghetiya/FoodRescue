@@ -1,0 +1,369 @@
+{
+  "referenceNowIsoUtc": "2026-12-25T09:30:00.000Z",
+  "referenceNowIst": "2026-12-25T15:00",
+  "referenceWeekdayIst": "Friday",
+  "timezone": "Asia/Kolkata",
+  "notes": "All expected answers were authored BEFORE running Gemini. Do not modify expected values to inflate accuracy. Past or pre-prep deadlines must be null after backend validation.",
+  "cases": [
+    {
+      "id": 1,
+      "lang": "en",
+      "sentence": "30 meal boxes of vegetable biryani prepared at 12 pm today, pickup by 8 pm today.",
+      "expected": {
+        "title": "Vegetable Biryani",
+        "category": "Cooked Meals",
+        "quantity": "30 meal boxes",
+        "preparationTime": "2026-12-25T12:00",
+        "deadline": "2026-12-25T20:00"
+      }
+    },
+    {
+      "id": 2,
+      "lang": "hinglish",
+      "sentence": "Aaj dopahar 1 baje 25 plate rajma chawal banaya, raat 9 baje tak pickup kar lena.",
+      "expected": {
+        "title": "Rajma Chawal",
+        "category": "Cooked Meals",
+        "quantity": "25 plate",
+        "preparationTime": "2026-12-25T13:00",
+        "deadline": "2026-12-25T21:00"
+      }
+    },
+    {
+      "id": 3,
+      "lang": "en",
+      "sentence": "15 loaves of whole wheat sourdough bread baked at 9 am today, collect before 7 pm today.",
+      "expected": {
+        "title": "Whole Wheat Sourdough Bread",
+        "category": "Bakery & Bread",
+        "quantity": "15 loaves",
+        "preparationTime": "2026-12-25T09:00",
+        "deadline": "2026-12-25T19:00"
+      }
+    },
+    {
+      "id": 4,
+      "lang": "en",
+      "sentence": "20 kg fresh apples and bananas ready for pickup until tomorrow 11 am.",
+      "expected": {
+        "title": "Fresh Apples and Bananas",
+        "category": "Produce & Fruits",
+        "quantity": "20 kg",
+        "preparationTime": null,
+        "deadline": "2026-12-26T11:00"
+      }
+    },
+    {
+      "id": 5,
+      "lang": "en",
+      "sentence": "40 sealed biscuit packets, pickup by tomorrow 6 pm.",
+      "expected": {
+        "title": "Sealed Biscuit Packets",
+        "category": "Packaged & Canned",
+        "quantity": "40 packets",
+        "preparationTime": null,
+        "deadline": "2026-12-26T18:00"
+      }
+    },
+    {
+      "id": 6,
+      "lang": "hinglish",
+      "sentence": "12 litre fresh doodh aur 10 cup dahi hai, aaj shaam 6 baje tak le jao.",
+      "expected": {
+        "title": "Fresh Milk and Curd",
+        "category": "Dairy & Eggs",
+        "quantity": "12 litre milk, 10 cup curd",
+        "preparationTime": null,
+        "deadline": "2026-12-25T18:00"
+      }
+    },
+    {
+      "id": 7,
+      "lang": "en",
+      "sentence": "50 bottles of mango juice, collect before 10 pm tonight.",
+      "expected": {
+        "title": "Mango Juice",
+        "category": "Beverages",
+        "quantity": "50 bottles",
+        "preparationTime": null,
+        "deadline": "2026-12-25T22:00"
+      }
+    },
+    {
+      "id": 8,
+      "lang": "en",
+      "sentence": "50 servings of dal tadka and rice cooked 2 hours ago, pickup in 3 hours.",
+      "expected": {
+        "title": "Dal Tadka and Rice",
+        "category": "Cooked Meals",
+        "quantity": "50 servings",
+        "preparationTime": "2026-12-25T13:00",
+        "deadline": "2026-12-25T18:00"
+      }
+    },
+    {
+      "id": 9,
+      "lang": "hinglish",
+      "sentence": "Kal subah 8 baje tak 40 samosa aur chutney pickup kar sakte hain, aaj 2 baje banaya.",
+      "expected": {
+        "title": "Samosa and Chutney",
+        "category": "Cooked Meals",
+        "quantity": "40 pieces",
+        "preparationTime": "2026-12-25T14:00",
+        "deadline": "2026-12-26T08:00"
+      }
+    },
+    {
+      "id": 10,
+      "lang": "en",
+      "sentence": "Surplus cooked paneer curry and naan from lunch event.",
+      "expected": {
+        "title": "Paneer Curry and Naan",
+        "category": "Cooked Meals",
+        "quantity": null,
+        "preparationTime": null,
+        "deadline": null
+      }
+    },
+    {
+      "id": 11,
+      "lang": "en",
+      "sentence": "24 butter croissants made at 7 am today.",
+      "expected": {
+        "title": "Butter Croissants",
+        "category": "Bakery & Bread",
+        "quantity": "24 pieces",
+        "preparationTime": "2026-12-25T07:00",
+        "deadline": null
+      }
+    },
+    {
+      "id": 12,
+      "lang": "en",
+      "sentence": "Extra food available after our wedding reception.",
+      "expected": {
+        "title": null,
+        "category": "Other",
+        "quantity": null,
+        "preparationTime": null,
+        "deadline": null
+      }
+    },
+    {
+      "id": 13,
+      "lang": "hinglish",
+      "sentence": "30 kg tamatar aur aloo fresh hai, kal dopahar 12 baje tak le jana.",
+      "expected": {
+        "title": "Tomatoes and Potatoes",
+        "category": "Produce & Fruits",
+        "quantity": "30 kg",
+        "preparationTime": null,
+        "deadline": "2026-12-26T12:00"
+      }
+    },
+    {
+      "id": 14,
+      "lang": "en",
+      "sentence": "10 cartons of canned chickpeas, best picked up before 2026-12-27 17:00.",
+      "expected": {
+        "title": "Canned Chickpeas",
+        "category": "Packaged & Canned",
+        "quantity": "10 cartons",
+        "preparationTime": null,
+        "deadline": "2026-12-27T17:00"
+      }
+    },
+    {
+      "id": 15,
+      "lang": "en",
+      "sentence": "3 dozen fresh eggs available, collect before 9:30 pm tonight.",
+      "expected": {
+        "title": "Fresh Eggs",
+        "category": "Dairy & Eggs",
+        "quantity": "3 dozen",
+        "preparationTime": null,
+        "deadline": "2026-12-25T21:30"
+      }
+    },
+    {
+      "id": 16,
+      "lang": "en",
+      "sentence": "18 litres of packaged buttermilk prepared at 11 am today, deadline is 6:30 pm today.",
+      "expected": {
+        "title": "Packaged Buttermilk",
+        "category": "Beverages",
+        "quantity": "18 litres",
+        "preparationTime": "2026-12-25T11:00",
+        "deadline": "2026-12-25T18:30"
+      }
+    },
+    {
+      "id": 17,
+      "lang": "en",
+      "sentence": "5 kg mixed spices and dry chutneys packed cleanly, pickup by tomorrow 5 pm.",
+      "expected": {
+        "title": "Mixed Spices and Dry Chutneys",
+        "category": "Other",
+        "quantity": "5 kg",
+        "preparationTime": null,
+        "deadline": "2026-12-26T17:00"
+      }
+    },
+    {
+      "id": 18,
+      "lang": "hinglish",
+      "sentence": "Abhi 1 ghante pehle 60 idli aur sambar banaya hai, raat 8:30 baje tak pickup hoga.",
+      "expected": {
+        "title": "Idli and Sambar",
+        "category": "Cooked Meals",
+        "quantity": "60 idli",
+        "preparationTime": "2026-12-25T14:00",
+        "deadline": "2026-12-25T20:30"
+      }
+    },
+    {
+      "id": 19,
+      "lang": "en",
+      "sentence": "20 packs of vegetable sandwiches made at 10 am today, must be picked up by 1 pm today.",
+      "expected": {
+        "title": "Vegetable Sandwiches",
+        "category": "Cooked Meals",
+        "quantity": "20 packs",
+        "preparationTime": "2026-12-25T10:00",
+        "deadline": null
+      }
+    },
+    {
+      "id": 20,
+      "lang": "en",
+      "sentence": "12 trays of pasta cooked at 4 pm today, pickup deadline 2 pm today.",
+      "expected": {
+        "title": "Pasta",
+        "category": "Cooked Meals",
+        "quantity": "12 trays",
+        "preparationTime": "2026-12-25T16:00",
+        "deadline": null
+      }
+    },
+    {
+      "id": 21,
+      "lang": "en",
+      "sentence": "35 chocolate muffins and 10 cinnamon rolls baked at 8 am today, collect by 8 pm.",
+      "expected": {
+        "title": "Chocolate Muffins and Cinnamon Rolls",
+        "category": "Bakery & Bread",
+        "quantity": "35 muffins, 10 rolls",
+        "preparationTime": "2026-12-25T08:00",
+        "deadline": "2026-12-25T20:00"
+      }
+    },
+    {
+      "id": 22,
+      "lang": "hinglish",
+      "sentence": "15 packet oats aur cornflakes band hai, kal shaam 7 baje tak le sakte ho.",
+      "expected": {
+        "title": "Oats and Cornflakes",
+        "category": "Packaged & Canned",
+        "quantity": "15 packets",
+        "preparationTime": null,
+        "deadline": "2026-12-26T19:00"
+      }
+    },
+    {
+      "id": 23,
+      "lang": "en",
+      "sentence": "8 crates of spinach, carrots, and cucumbers harvested yesterday morning at 6 am, pickup by tomorrow 9 am.",
+      "expected": {
+        "title": "Spinach, Carrots, and Cucumbers",
+        "category": "Produce & Fruits",
+        "quantity": "8 crates",
+        "preparationTime": "2026-12-24T06:00",
+        "deadline": "2026-12-26T09:00"
+      }
+    },
+    {
+      "id": 24,
+      "lang": "en",
+      "sentence": "200 ml x 60 tetra packs of coconut water, pickup before 2026-12-26 20:00.",
+      "expected": {
+        "title": "Coconut Water",
+        "category": "Beverages",
+        "quantity": "60 tetra packs",
+        "preparationTime": null,
+        "deadline": "2026-12-26T20:00"
+      }
+    },
+    {
+      "id": 25,
+      "lang": "hinglish",
+      "sentence": "5 kg paneer packet seal hai, aaj raat 10 baje se pehle pick kar lo.",
+      "expected": {
+        "title": "Paneer",
+        "category": "Dairy & Eggs",
+        "quantity": "5 kg",
+        "preparationTime": null,
+        "deadline": "2026-12-25T22:00"
+      }
+    },
+    {
+      "id": 26,
+      "lang": "en",
+      "sentence": "25 boxes of instant noodles and soup packets.",
+      "expected": {
+        "title": "Instant Noodles and Soup Packets",
+        "category": "Packaged & Canned",
+        "quantity": "25 boxes",
+        "preparationTime": null,
+        "deadline": null
+      }
+    },
+    {
+      "id": 27,
+      "lang": "hinglish",
+      "sentence": "Bakery se 18 veg puffs aur 12 burger buns bache hain, aaj shaam 5:30 baje tak le jao.",
+      "expected": {
+        "title": "Veg Puffs and Burger Buns",
+        "category": "Bakery & Bread",
+        "quantity": "18 puffs, 12 buns",
+        "preparationTime": null,
+        "deadline": "2026-12-25T17:30"
+      }
+    },
+    {
+      "id": 28,
+      "lang": "en",
+      "sentence": "10 kg assorted dry ingredients and cooking oil pouches, collect tomorrow between 9 am and 3 pm.",
+      "expected": {
+        "title": "Assorted Dry Ingredients and Cooking Oil",
+        "category": "Other",
+        "quantity": "10 kg",
+        "preparationTime": null,
+        "deadline": "2026-12-26T15:00"
+      }
+    },
+    {
+      "id": 29,
+      "lang": "en",
+      "sentence": "12 kg ripe mangoes and papayas, pickup until 7:30 pm today.",
+      "expected": {
+        "title": "Ripe Mangoes and Papayas",
+        "category": "Produce & Fruits",
+        "quantity": "12 kg",
+        "preparationTime": null,
+        "deadline": "2026-12-25T19:30"
+      }
+    },
+    {
+      "id": 30,
+      "lang": "en",
+      "sentence": "45 chapatis with mixed veg sabzi cooked at 12:30 pm today, collect by midnight tonight.",
+      "expected": {
+        "title": "Chapatis with Mixed Veg Sabzi",
+        "category": "Cooked Meals",
+        "quantity": "45 chapatis",
+        "preparationTime": "2026-12-25T12:30",
+        "deadline": "2026-12-25T23:59"
+      }
+    }
+  ]
+}

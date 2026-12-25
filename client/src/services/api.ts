@@ -82,6 +82,27 @@ export const api = {
         body: JSON.stringify(payload),
       }).then((r) => handleResponse<{ success: boolean; donation: Donation; message: string }>(r)),
 
+    aiDraft: (text: string) =>
+      fetch(`${API_BASE}/donations/ai-draft`, {
+        method: 'POST',
+        headers: getHeaders(),
+        body: JSON.stringify({ text }),
+      }).then((r) =>
+        handleResponse<{
+          success: boolean;
+          draft: {
+            title: string | null;
+            category: string | null;
+            quantity: string | null;
+            preparationTime: string | null;
+            deadline: string | null;
+          };
+          filledFields: string[];
+          missingFields: string[];
+          warnings: string[];
+        }>(r)
+      ),
+
     update: (id: string, payload: any) =>
       fetch(`${API_BASE}/donations/${id}`, {
         method: 'PUT',

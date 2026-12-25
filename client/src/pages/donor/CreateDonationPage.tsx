@@ -50,6 +50,66 @@ export const CreateDonationPage: React.FC = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Optional AI Smart Fill state (never auto-submits)
+  const [aiSentence, setAiSentence] = useState('');
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
+  const [aiSummary, setAiSummary] = useState<{
+    filledCount: number;
+    missingLabels: string[];
+    warnings: string[];
+  } | null>(null);
+
+  const fieldLabels: Record<string, string> = {
+    title: 'Title',
+    category: 'Category',
+    quantity: 'Quantity',
+    preparationTime: 'Preparation Time',
+    deadline: 'Collection Deadline',
+  };
+
+  const handleSmartFill = async () => {
+    const trimmed = aiSentence.trim();
+    if (trimmed.length < 5) {
+      setAiError('Please enter at least 5 characters describing the food.');
+      return;
+    }
+
+    try {
+      setAiLoading(true);
+      setAiError(null);
+      setAiSummary(null);
+
+      const res = await api.donations.aiDraft(trimmed);
+      const { draft, filledFields, missingFields, warnings } = res;
+
+      setTitle(draft.title ?? '');
+      if (draft.category && categories.includes(draft.category)) {
+        setCategory(draft.category);
+      }
+      setQuantity(draft.quantity ?? '');
+      setPreparationDate(draft.preparationTime ?? '');
+      setCollectionDeadline(draft.deadline ?? '');
+
+      setAiSummary({
+        filledCount: filledFields.length,
+        missingLabels: missingFields.map((f) => fieldLabels[f] || f),
+        warnings: warnings || [],
+      });
+
+      toast.info(
+        'Form Updated by AI',
+        'Please review every field below before publishing.'
+      );
+    } catch (err: any) {
+      setAiError(
+        err.message || 'AI smart listing is unavailable right now. Please fill in the form manually.'
+      );
+    } finally {
+      setAiLoading(false);
+    }
+  };
+
   const categories = [
     'Cooked Meals',
     'Bakery & Bread',
@@ -166,6 +226,76 @@ export const CreateDonationPage: React.FC = () => {
             <span>{error}</span>
           </div>
         )}
+
+        {/* Optional AI Smart Fill (outside <form> so Enter never auto-submits) */}
+        <div className="mb-8 p-5 rounded-2xl bg-mint/30 border border-mint space-y-3">
+          <div className="flex items-center space-x-2">
+            <Sparkles className="w-4 h-4 text-forest shrink-0" />
+            <h2 className="text-xs sm:text-sm font-extrabold text-forest uppercase tracking-wider">
+              Smart Fill with AI (Optional)
+            </h2>
+          </div>
+          <p className="text-xs text-darktext/80 leading-relaxed">
+            Type one sentence in English or Hinglish to pre-fill title, category, quantity, preparation time, and deadline for your review. You can always fill the form manually below.
+          </p>
+          <p className="text-[11px] text-slate-600">
+            Privacy note: do not enter personal phone numbers, emails, or street addresses here — text is processed by Google Gemini&apos;s free tier.
+          </p>
+
+          <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
+            <input
+              id="ai-smart-input"
+              type="text"
+              maxLength={500}
+              placeholder="e.g. 25 plates of rajma chawal cooked at 1 pm today, pickup by 9 pm"
+              value={aiSentence}
+              onChange={(e) => setAiSentence(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  handleSmartFill();
+                }
+              }}
+              className="flex-1 px-4 py-2.5 text-sm rounded-xl border border-surface-200 focus:outline-none focus:ring-2 focus:ring-forest bg-white"
+            />
+            <button
+              type="button"
+              disabled={aiLoading}
+              onClick={handleSmartFill}
+              className="px-5 py-2.5 text-xs font-bold text-mint bg-forest hover:bg-darkgreen rounded-xl transition-all shadow-soft disabled:opacity-50 shrink-0"
+            >
+              {aiLoading ? 'Filling...' : 'Fill Form'}
+            </button>
+          </div>
+
+          {aiError && (
+            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-start space-x-2">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{aiError}</span>
+            </div>
+          )}
+
+          {aiSummary && (
+            <div className="p-3 rounded-xl bg-white border border-surface-200 text-xs text-darktext space-y-1">
+              <div className="flex items-center space-x-1.5 font-bold text-forest">
+                <CheckCircle2 className="w-4 h-4 text-freshgreen shrink-0" />
+                <span>
+                  AI filled {aiSummary.filledCount} of 5 fields — please review everything before publishing.
+                </span>
+              </div>
+              {aiSummary.missingLabels.length > 0 && (
+                <p className="text-slate-500">
+                  Left empty to fill manually: {aiSummary.missingLabels.join(', ')}.
+                </p>
+              )}
+              {aiSummary.warnings.map((w, idx) => (
+                <p key={idx} className="text-orange font-medium">
+                  {w}
+                </p>
+              ))}
+            </div>
+          )}
+        </div>
 
         <form onSubmit={handleSubmit} className="space-y-8">
           {/* Step 1: Item Details */}
