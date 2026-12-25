@@ -230,10 +230,12 @@ export const BrowseDonationsPage: React.FC = () => {
                   <strong>{new Date(viewDetails.collectionDeadline).toLocaleString()}</strong>
                 </span>
               </div>
-              <div className="flex items-center">
-                <MapPin className="w-4 h-4 mr-2 text-darkgreen shrink-0" />
-                <span>{viewDetails.pickupLocation}</span>
-              </div>
+              {viewDetails.pickupLocation && (
+                <div className="flex items-center">
+                  <MapPin className="w-4 h-4 mr-2 text-darkgreen shrink-0" />
+                  <span>{viewDetails.pickupLocation}</span>
+                </div>
+              )}
             </div>
 
             <div className="pt-4 flex justify-end space-x-2.5 border-t border-surface-100">

@@ -121,7 +121,7 @@ export const NgoDashboard: React.FC = () => {
           className="inline-flex items-center px-5 py-3 rounded-xl font-bold text-xs sm:text-sm text-forest bg-white hover:bg-mint shadow-soft transition-all active:scale-95 shrink-0"
         >
           <Search className="w-4 h-4 mr-2 text-freshgreen" />
-          Browse All 12 Listings
+          Browse Available Listings
         </Link>
       </div>
 

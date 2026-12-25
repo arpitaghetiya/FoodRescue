@@ -31,9 +31,13 @@ export const CreateDonationPage: React.FC = () => {
   const [dietaryInfo, setDietaryInfo] = useState('Vegetarian, Standard Food Safety Compliant');
   const [storageRequirement, setStorageRequirement] = useState('Ambient Room Temperature');
 
-  // Dates
-  const nowStr = new Date().toISOString().slice(0, 16);
-  const futureStr = new Date(Date.now() + 6 * 3600000).toISOString().slice(0, 16);
+  // Dates formatted in the browser's local timezone for datetime-local inputs
+  const toLocalDatetimeInput = (date: Date): string => {
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  };
+  const nowStr = toLocalDatetimeInput(new Date());
+  const futureStr = toLocalDatetimeInput(new Date(Date.now() + 6 * 3600000));
 
   const [preparationDate, setPreparationDate] = useState(nowStr);
   const [collectionDeadline, setCollectionDeadline] = useState(futureStr);

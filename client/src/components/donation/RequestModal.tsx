@@ -79,10 +79,12 @@ export const RequestModal: React.FC<RequestModalProps> = ({
               <span>Deadline: {new Date(donation.collectionDeadline).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
             </div>
           </div>
-          <div className="flex items-center text-slate-500 pt-1">
-            <MapPin className="w-3.5 h-3.5 mr-1 text-darkgreen shrink-0" />
-            <span className="truncate">{donation.pickupLocation}</span>
-          </div>
+          {donation.pickupLocation && (
+            <div className="flex items-center text-slate-500 pt-1">
+              <MapPin className="w-3.5 h-3.5 mr-1 text-darkgreen shrink-0" />
+              <span className="truncate">{donation.pickupLocation}</span>
+            </div>
+          )}
         </div>
 
         {error && (

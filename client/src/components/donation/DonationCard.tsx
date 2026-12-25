@@ -157,10 +157,12 @@ export const DonationCard: React.FC<DonationCardProps> = ({
               </span>
             </div>
 
-            <div className="col-span-2 flex items-center space-x-2 text-slate-500 px-1">
-              <MapPin className="w-3.5 h-3.5 text-darkgreen shrink-0" />
-              <span className="truncate text-[11px]">{donation.pickupLocation}</span>
-            </div>
+            {donation.pickupLocation && (
+              <div className="col-span-2 flex items-center space-x-2 text-slate-500 px-1">
+                <MapPin className="w-3.5 h-3.5 text-darkgreen shrink-0" />
+                <span className="truncate text-[11px]">{donation.pickupLocation}</span>
+              </div>
+            )}
           </div>
         </div>
 
