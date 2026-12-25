@@ -168,22 +168,22 @@ export const DonationCard: React.FC<DonationCardProps> = ({
             </div>
           )}
 
-          {/* Key Attributes Grid */}
-          <div className="mt-4 pt-3.5 border-t border-surface-100 grid grid-cols-2 gap-2.5 text-xs text-darktext/80">
-            <div className="flex items-center space-x-2 bg-surface-50 p-2 rounded-xl">
+          {/* Key Attributes */}
+          <div className="mt-4 pt-3.5 border-t border-surface-100 flex flex-wrap gap-2 text-xs text-darktext/80">
+            <div className="flex items-center space-x-2 bg-surface-50 px-2.5 py-2 rounded-xl min-w-0 flex-1 basis-[120px]">
               <Package className="w-4 h-4 text-freshgreen shrink-0" />
-              <span className="font-bold truncate">{donation.quantity}</span>
+              <span className="font-bold break-words">{donation.quantity}</span>
             </div>
 
-            <div className="flex items-center space-x-2 bg-surface-50 p-2 rounded-xl">
+            <div className="flex items-center space-x-2 bg-surface-50 px-2.5 py-2 rounded-xl flex-1 basis-[155px]">
               <Clock className="w-4 h-4 text-orange shrink-0" />
-              <span className={`truncate ${isExpired ? 'text-rose-600 font-semibold' : ''}`}>
+              <span className={`whitespace-nowrap ${isExpired ? 'text-rose-600 font-semibold' : ''}`}>
                 {formatDeadline(deadline)}
               </span>
             </div>
 
             {donation.pickupLocation && (
-              <div className="col-span-2 flex items-center space-x-2 text-slate-500 px-1">
+              <div className="w-full flex items-center space-x-2 text-slate-500 px-1 pt-0.5">
                 <MapPin className="w-3.5 h-3.5 text-darkgreen shrink-0" />
                 <span className="truncate text-[11px]">{donation.pickupLocation}</span>
               </div>

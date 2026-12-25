@@ -142,7 +142,7 @@ export const NgoDashboard: React.FC = () => {
     try {
       setPrefsSaving(true);
       await api.auth.updateNgoPreferences({
-        operationalAreas: prefAreas.trim() || null,
+        operationalAreas: prefAreas.trim(),
         preferredCategories: prefCategories,
         typicalServingMin: minVal,
         typicalServingMax: maxVal,
