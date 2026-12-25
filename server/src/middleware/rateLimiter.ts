@@ -1,6 +1,6 @@
 import { Request } from 'express';
 import net from 'node:net';
-import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
+import { rateLimit, ipKeyGenerator } from 'express-rate-limit';
 
 // Limit configuration constants
 export const LOGIN_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
