@@ -4,9 +4,9 @@ import { Donation } from '../../types';
 import { useAuth } from '../../context/AuthContext';
 import { DonationCard } from '../../components/donation/DonationCard';
 import { RequestModal } from '../../components/donation/RequestModal';
-import { Modal } from '../../components/common/Modal';
+import { DonationDetailsModal } from '../../components/donation/DonationDetailsModal';
 import { CardSkeleton } from '../../components/common/Skeleton';
-import { Search, MapPin, Package, Filter, Clock, UtensilsCrossed, Sparkles } from 'lucide-react';
+import { Search, MapPin, Package } from 'lucide-react';
 
 export const BrowseDonationsPage: React.FC = () => {
   const { user } = useAuth();
@@ -180,87 +180,12 @@ export const BrowseDonationsPage: React.FC = () => {
       />
 
       {/* Details Modal */}
-      <Modal
-        isOpen={!!viewDetails}
+      <DonationDetailsModal
+        donation={viewDetails}
         onClose={() => setViewDetails(null)}
-        title={viewDetails?.title || 'Food Listing Details'}
-        subtitle={`Posted by ${viewDetails?.donor?.organization || viewDetails?.donor?.name}`}
-      >
-        {viewDetails && (
-          <div className="space-y-5 text-xs sm:text-sm text-darktext">
-            {viewDetails.imageUrl && (
-              <div className="aspect-[16/9] rounded-2xl overflow-hidden bg-surface-100">
-                <img
-                  src={viewDetails.imageUrl}
-                  alt={viewDetails.title}
-                  className="w-full h-full object-cover"
-                />
-              </div>
-            )}
-
-            <div className="grid grid-cols-2 gap-3 bg-surface-50 p-4 rounded-2xl border border-surface-200">
-              <div>
-                <span className="text-slate-400 text-xs">Category:</span>
-                <p className="font-bold text-darktext">{viewDetails.category}</p>
-              </div>
-              <div>
-                <span className="text-slate-400 text-xs">Quantity:</span>
-                <p className="font-bold text-darktext">{viewDetails.quantity}</p>
-              </div>
-              <div>
-                <span className="text-slate-400 text-xs">Dietary:</span>
-                <p className="font-bold text-darktext">{viewDetails.dietaryInfo || 'Standard'}</p>
-              </div>
-              <div>
-                <span className="text-slate-400 text-xs">Storage:</span>
-                <p className="font-bold text-darktext">{viewDetails.storageRequirement || 'Ambient'}</p>
-              </div>
-            </div>
-
-            <div>
-              <span className="text-slate-400 text-xs font-bold uppercase">Description:</span>
-              <p className="text-slate-600 mt-1 leading-relaxed">{viewDetails.description}</p>
-            </div>
-
-            <div className="pt-3 border-t border-surface-100 space-y-2 text-xs">
-              <div className="flex items-center">
-                <Clock className="w-4 h-4 mr-2 text-orange shrink-0" />
-                <span>
-                  Must collect before:{' '}
-                  <strong>{new Date(viewDetails.collectionDeadline).toLocaleString()}</strong>
-                </span>
-              </div>
-              {viewDetails.pickupLocation && (
-                <div className="flex items-center">
-                  <MapPin className="w-4 h-4 mr-2 text-darkgreen shrink-0" />
-                  <span>{viewDetails.pickupLocation}</span>
-                </div>
-              )}
-            </div>
-
-            <div className="pt-4 flex justify-end space-x-2.5 border-t border-surface-100">
-              <button
-                onClick={() => setViewDetails(null)}
-                className="px-5 py-2.5 text-xs font-bold text-slate-600 hover:bg-surface-100 rounded-xl"
-              >
-                Close
-              </button>
-              {isVerifiedNgo && (
-                <button
-                  onClick={() => {
-                    const d = viewDetails;
-                    setViewDetails(null);
-                    setSelectedDonationForRequest(d);
-                  }}
-                  className="px-6 py-2.5 text-xs font-bold text-mint bg-forest hover:bg-darkgreen rounded-xl shadow-soft"
-                >
-                  Request This Food
-                </button>
-              )}
-            </div>
-          </div>
-        )}
-      </Modal>
+        canRequest={isVerifiedNgo}
+        onRequest={(d) => setSelectedDonationForRequest(d)}
+      />
     </div>
   );
 };

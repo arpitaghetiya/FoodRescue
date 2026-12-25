@@ -9,6 +9,7 @@ import { StatCard } from '../../components/common/StatCard';
 import { StatusBadge } from '../../components/common/Badge';
 import { DonationCard } from '../../components/donation/DonationCard';
 import { RequestModal } from '../../components/donation/RequestModal';
+import { DonationDetailsModal } from '../../components/donation/DonationDetailsModal';
 import { CardSkeleton } from '../../components/common/Skeleton';
 import {
   Package,
@@ -39,8 +40,9 @@ export const NgoDashboard: React.FC = () => {
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('ALL');
 
-  // Request Modal
+  // Request & Details Modals
   const [selectedDonationForRequest, setSelectedDonationForRequest] = useState<Donation | null>(null);
+  const [viewDetails, setViewDetails] = useState<Donation | null>(null);
 
   const isVerified = user?.ngoProfile?.verificationStatus === 'VERIFIED';
 
@@ -260,6 +262,7 @@ export const NgoDashboard: React.FC = () => {
                     donation={donation}
                     isNgo={true}
                     isVerifiedNgo={isVerified}
+                    onSelect={(d) => setViewDetails(d)}
                     onRequest={(d) => setSelectedDonationForRequest(d)}
                   />
                 ))}
@@ -325,6 +328,14 @@ export const NgoDashboard: React.FC = () => {
           setSelectedDonationForRequest(null);
           fetchData();
         }}
+      />
+
+      {/* Details Modal */}
+      <DonationDetailsModal
+        donation={viewDetails}
+        onClose={() => setViewDetails(null)}
+        canRequest={isVerified}
+        onRequest={(d) => setSelectedDonationForRequest(d)}
       />
     </div>
   );

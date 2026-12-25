@@ -4,6 +4,7 @@ import { motion, useReducedMotion } from 'framer-motion';
 import { api } from '../services/api';
 import { Donation } from '../types';
 import { DonationCard } from '../components/donation/DonationCard';
+import { DonationDetailsModal } from '../components/donation/DonationDetailsModal';
 import { CardSkeleton } from '../components/common/Skeleton';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -27,6 +28,7 @@ export const LandingPage: React.FC = () => {
   const [totalAvailableCount, setTotalAvailableCount] = useState<number>(0);
   const [loading, setLoading] = useState(true);
   const [demoLoggingIn, setDemoLoggingIn] = useState<string | null>(null);
+  const [viewDetails, setViewDetails] = useState<Donation | null>(null);
 
   useEffect(() => {
     const fetchDonations = async () => {
@@ -239,7 +241,12 @@ export const LandingPage: React.FC = () => {
         ) : availableDonations.length > 0 ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
             {availableDonations.map((donation) => (
-              <DonationCard key={donation.id} donation={donation} showActions={true} />
+              <DonationCard
+                key={donation.id}
+                donation={donation}
+                showActions={true}
+                onSelect={(d) => setViewDetails(d)}
+              />
             ))}
           </div>
         ) : (
@@ -333,6 +340,12 @@ export const LandingPage: React.FC = () => {
           </div>
         </div>
       </section>
+
+      {/* Details Modal */}
+      <DonationDetailsModal
+        donation={viewDetails}
+        onClose={() => setViewDetails(null)}
+      />
     </div>
   );
 };

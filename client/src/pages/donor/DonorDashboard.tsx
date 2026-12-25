@@ -94,9 +94,16 @@ export const DonorDashboard: React.FC = () => {
         pickupScheduledAt: pickupDate || undefined,
       });
 
+      const actionLabels: Record<'APPROVE' | 'REJECT' | 'COLLECT' | 'COMPLETE', string> = {
+        APPROVE: 'approved',
+        REJECT: 'rejected',
+        COLLECT: 'collected',
+        COMPLETE: 'completed',
+      };
+
       toast.success(
         'Request Updated',
-        `Successfully marked as ${approvalAction}.`
+        `Successfully marked as ${actionLabels[approvalAction]}.`
       );
 
       setSelectedRequest(null);
