@@ -248,7 +248,11 @@ export interface ExtractOptions {
   apiKey?: string;
   model?: string;
   timeoutMs?: number;
+  retryDelayMs?: number;
 }
+
+const MAX_5XX_RETRIES = 1;
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export async function extractSmartListingDraft(
   sentence: string,
@@ -258,6 +262,7 @@ export async function extractSmartListingDraft(
   const model = (options.model ?? process.env.GEMINI_MODEL ?? '').trim();
   const referenceNow = options.referenceNow ?? new Date();
   const timeoutMs = options.timeoutMs ?? 10000;
+  const retryDelayMs = options.retryDelayMs ?? 600;
 
   if (!apiKey || !model || !MODEL_NAME_REGEX.test(model)) {
     throw new SmartListingError(
@@ -267,45 +272,64 @@ export async function extractSmartListingDraft(
   }
 
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-
-  let response: Response;
-  try {
-    response = await fetch(endpoint, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-goog-api-key': apiKey,
+  const requestBody = JSON.stringify({
+    contents: [
+      {
+        role: 'user',
+        parts: [{ text: buildPrompt(sentence, referenceNow) }],
       },
-      body: JSON.stringify({
-        contents: [
-          {
-            role: 'user',
-            parts: [{ text: buildPrompt(sentence, referenceNow) }],
-          },
-        ],
-        generationConfig: {
-          temperature: 0,
-          responseMimeType: 'application/json',
-          responseSchema: geminiResponseSchema,
+    ],
+    generationConfig: {
+      temperature: 0,
+      responseMimeType: 'application/json',
+      responseSchema: geminiResponseSchema,
+    },
+  });
+
+  let response: Response | undefined;
+  for (let attempt = 0; attempt <= MAX_5XX_RETRIES; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      response = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey,
         },
-      }),
-      signal: controller.signal,
-    });
-  } catch (err: any) {
-    if (err?.name === 'AbortError') {
+        body: requestBody,
+        signal: controller.signal,
+      });
+    } catch (err: any) {
+      if (err?.name === 'AbortError') {
+        throw new SmartListingError(
+          'AI smart listing timed out. Please try again or fill in the form manually.',
+          504
+        );
+      }
       throw new SmartListingError(
-        'AI smart listing timed out. Please try again or fill in the form manually.',
-        504
+        'Could not reach the AI service right now. Please fill in the form manually.',
+        502
       );
+    } finally {
+      clearTimeout(timer);
     }
+
+    // Retry ONCE for temporary Gemini 5xx errors only (never 429 or 4xx)
+    const isTransient5xx = response.status >= 500 && response.status <= 599;
+    if (isTransient5xx && attempt < MAX_5XX_RETRIES) {
+      await response.text().catch(() => '');
+      if (retryDelayMs > 0) await sleep(retryDelayMs);
+      continue;
+    }
+    break;
+  }
+
+  if (!response) {
     throw new SmartListingError(
-      'Could not reach the AI service right now. Please fill in the form manually.',
+      'AI smart listing is temporarily unavailable. Please fill in the form manually.',
       502
     );
-  } finally {
-    clearTimeout(timer);
   }
 
   if (response.status === 429) {
