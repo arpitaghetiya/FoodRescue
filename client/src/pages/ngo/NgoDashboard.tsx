@@ -10,6 +10,7 @@ import { StatusBadge } from '../../components/common/Badge';
 import { DonationCard } from '../../components/donation/DonationCard';
 import { RequestModal } from '../../components/donation/RequestModal';
 import { DonationDetailsModal } from '../../components/donation/DonationDetailsModal';
+import { Modal } from '../../components/common/Modal';
 import { CardSkeleton } from '../../components/common/Skeleton';
 import {
   Package,
@@ -22,6 +23,8 @@ import {
   Truck,
   Building,
   MapPin,
+  Sparkles,
+  SlidersHorizontal,
 } from 'lucide-react';
 
 export const NgoDashboard: React.FC = () => {
@@ -30,8 +33,28 @@ export const NgoDashboard: React.FC = () => {
   const toast = useToast();
 
   const [availableDonations, setAvailableDonations] = useState<Donation[]>([]);
+  const [recommendedDonations, setRecommendedDonations] = useState<Donation[]>([]);
+  const [prefsConfigured, setPrefsConfigured] = useState(false);
   const [myRequests, setMyRequests] = useState<DonationRequest[]>([]);
   const [loading, setLoading] = useState(true);
+
+  // Match Preferences modal
+  const [prefsOpen, setPrefsOpen] = useState(false);
+  const [prefAreas, setPrefAreas] = useState('');
+  const [prefCategories, setPrefCategories] = useState<string[]>([]);
+  const [prefMin, setPrefMin] = useState('');
+  const [prefMax, setPrefMax] = useState('');
+  const [prefsSaving, setPrefsSaving] = useState(false);
+
+  const allPrefCategories = [
+    'Cooked Meals',
+    'Bakery & Bread',
+    'Packaged & Canned',
+    'Produce & Fruits',
+    'Dairy & Eggs',
+    'Beverages',
+    'Other',
+  ];
 
   // Tabs: 'browse' | 'requests'
   const [activeTab, setActiveTab] = useState<'browse' | 'requests'>('browse');
@@ -49,16 +72,25 @@ export const NgoDashboard: React.FC = () => {
   const fetchData = async () => {
     try {
       setLoading(true);
-      const [donationsRes, requestsRes] = await Promise.all([
+      const [donationsRes, requestsRes, recRes] = await Promise.all([
         api.donations.getAvailable({
           search: search || undefined,
           category: selectedCategory !== 'ALL' ? selectedCategory : undefined,
         }).catch(() => ({ success: false, donations: [] })),
         api.requests.getMyNgoRequests().catch(() => ({ success: false, requests: [] })),
+        api.donations.getRecommended(3).catch(() => ({
+          success: false,
+          recommendations: [],
+          preferencesConfigured: false,
+        })),
       ]);
 
       if (donationsRes.donations) setAvailableDonations(donationsRes.donations);
       if (requestsRes.requests) setMyRequests(requestsRes.requests);
+      if (recRes.recommendations) {
+        setRecommendedDonations(recRes.recommendations);
+        setPrefsConfigured(Boolean(recRes.preferencesConfigured));
+      }
     } catch (err) {
       console.error('Failed to load NGO dashboard:', err);
     } finally {
@@ -73,6 +105,56 @@ export const NgoDashboard: React.FC = () => {
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     fetchData();
+  };
+
+  const openPreferencesModal = async () => {
+    try {
+      const res = await api.auth.getNgoPreferences();
+      setPrefAreas(res.preferences.operationalAreas || '');
+      setPrefCategories(res.preferences.preferredCategories || []);
+      setPrefMin(res.preferences.typicalServingMin ? String(res.preferences.typicalServingMin) : '');
+      setPrefMax(res.preferences.typicalServingMax ? String(res.preferences.typicalServingMax) : '');
+    } catch {
+      setPrefAreas(user?.ngoProfile?.operationalAreas || '');
+    }
+    setPrefsOpen(true);
+  };
+
+  const togglePrefCategory = (cat: string) => {
+    setPrefCategories((prev) =>
+      prev.includes(cat) ? prev.filter((c) => c !== cat) : [...prev, cat]
+    );
+  };
+
+  const handleSavePreferences = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const minVal = prefMin.trim() ? Number(prefMin) : null;
+    const maxVal = prefMax.trim() ? Number(prefMax) : null;
+    if ((minVal !== null && (!Number.isInteger(minVal) || minVal < 1)) || (maxVal !== null && (!Number.isInteger(maxVal) || maxVal < 1))) {
+      toast.error('Invalid Capacity', 'Enter whole numbers of 1 or more.');
+      return;
+    }
+    if (minVal !== null && maxVal !== null && maxVal < minVal) {
+      toast.error('Invalid Range', 'Maximum capacity must be at least the minimum.');
+      return;
+    }
+
+    try {
+      setPrefsSaving(true);
+      await api.auth.updateNgoPreferences({
+        operationalAreas: prefAreas.trim(),
+        preferredCategories: prefCategories,
+        typicalServingMin: minVal,
+        typicalServingMax: maxVal,
+      });
+      toast.success('Preferences Saved', 'Your recommendations have been updated.');
+      setPrefsOpen(false);
+      await fetchData();
+    } catch (err: any) {
+      toast.error('Save Failed', err.message);
+    } finally {
+      setPrefsSaving(false);
+    }
   };
 
   const approvedRequestsCount = myRequests.filter(
@@ -171,6 +253,59 @@ export const NgoDashboard: React.FC = () => {
           subtitle="Successfully collected"
         />
       </div>
+
+      {/* Recommended for You (deterministic matching — no Gemini required) */}
+      <section className="bg-white rounded-2xl p-6 border border-surface-200 shadow-soft space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <div className="flex items-center space-x-2">
+              <Sparkles className="w-5 h-5 text-freshgreen shrink-0" />
+              <h2 className="text-lg font-extrabold text-forest">Recommended for you</h2>
+            </div>
+            <p className="text-xs text-slate-500 mt-0.5">
+              {prefsConfigured
+                ? 'Ranked by your service area, food preferences, capacity, and pickup urgency.'
+                : 'Ranked by area, past requests, and pickup urgency — set your preferences for sharper matches.'}{' '}
+              Works even if AI is unavailable.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={openPreferencesModal}
+            className="inline-flex items-center justify-center px-3.5 py-2 rounded-xl text-xs font-bold border border-surface-200 text-forest hover:bg-mint/30 transition-colors shrink-0"
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5 mr-1.5" />
+            Match Preferences
+          </button>
+        </div>
+
+        {loading ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+            <CardSkeleton />
+            <CardSkeleton />
+            <CardSkeleton />
+          </div>
+        ) : recommendedDonations.length === 0 ? (
+          <div className="p-8 text-center rounded-2xl bg-surface-50 border border-surface-100 text-xs text-slate-500">
+            No active recommendations right now. Check back when new surplus food is posted.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+            {recommendedDonations.map((donation) => (
+              <DonationCard
+                key={donation.id}
+                donation={donation}
+                isNgo={true}
+                isVerifiedNgo={isVerified}
+                matchScore={donation.matchScore}
+                matchReason={donation.matchReason}
+                onSelect={(d) => setViewDetails(d)}
+                onRequest={(d) => setSelectedDonationForRequest(d)}
+              />
+            ))}
+          </div>
+        )}
+      </section>
 
       {/* Tab Navigation */}
       <div className="bg-white rounded-2xl p-6 border border-surface-200 shadow-soft space-y-6">
@@ -337,6 +472,101 @@ export const NgoDashboard: React.FC = () => {
         canRequest={isVerified}
         onRequest={(d) => setSelectedDonationForRequest(d)}
       />
+
+      {/* Match Preferences Modal */}
+      <Modal
+        isOpen={prefsOpen}
+        onClose={() => setPrefsOpen(false)}
+        title="Recommendation Preferences"
+        subtitle="Help us prioritize the most useful food listings for your team (no AI required)."
+      >
+        <form onSubmit={handleSavePreferences} className="space-y-4 text-xs sm:text-sm">
+          <div>
+            <label htmlFor="pref-areas" className="block font-bold text-darktext mb-1">
+              Operational Areas (comma-separated)
+            </label>
+            <input
+              id="pref-areas"
+              type="text"
+              placeholder="e.g. Indiranagar, Koramangala, Jayanagar"
+              value={prefAreas}
+              onChange={(e) => setPrefAreas(e.target.value)}
+              className="w-full px-3.5 py-2.5 text-xs sm:text-sm rounded-xl border border-surface-200 focus:outline-none focus:ring-2 focus:ring-forest bg-surface-50/50"
+            />
+          </div>
+
+          <div>
+            <span className="block font-bold text-darktext mb-1.5">Preferred Food Categories</span>
+            <div className="flex flex-wrap gap-2">
+              {allPrefCategories.map((cat) => {
+                const active = prefCategories.includes(cat);
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => togglePrefCategory(cat)}
+                    className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
+                      active
+                        ? 'bg-forest text-mint border-forest'
+                        : 'bg-surface-50 text-darktext border-surface-200 hover:bg-surface-100'
+                    }`}
+                  >
+                    {cat}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="pref-min" className="block font-bold text-darktext mb-1">
+                Min Quantity / Servings
+              </label>
+              <input
+                id="pref-min"
+                type="number"
+                min={1}
+                placeholder="e.g. 10"
+                value={prefMin}
+                onChange={(e) => setPrefMin(e.target.value)}
+                className="w-full px-3.5 py-2 text-xs sm:text-sm rounded-xl border border-surface-200 focus:outline-none focus:ring-2 focus:ring-forest bg-surface-50/50"
+              />
+            </div>
+            <div>
+              <label htmlFor="pref-max" className="block font-bold text-darktext mb-1">
+                Max Quantity / Servings
+              </label>
+              <input
+                id="pref-max"
+                type="number"
+                min={1}
+                placeholder="e.g. 100"
+                value={prefMax}
+                onChange={(e) => setPrefMax(e.target.value)}
+                className="w-full px-3.5 py-2 text-xs sm:text-sm rounded-xl border border-surface-200 focus:outline-none focus:ring-2 focus:ring-forest bg-surface-50/50"
+              />
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2 pt-3 border-t border-surface-100">
+            <button
+              type="button"
+              onClick={() => setPrefsOpen(false)}
+              className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-surface-100"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={prefsSaving}
+              className="px-5 py-2 rounded-xl text-xs font-bold bg-forest text-mint hover:bg-darkgreen disabled:opacity-50"
+            >
+              {prefsSaving ? 'Saving...' : 'Save Preferences'}
+            </button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 };

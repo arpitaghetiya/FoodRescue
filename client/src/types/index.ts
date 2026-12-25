@@ -82,6 +82,14 @@ export interface Donation {
   aiMatchStatus?: 'MATCH' | 'MISMATCH' | 'NOT_CHECKED';
   aiMismatchFlagged?: boolean;
   aiCheckedAt?: string | null;
+  matchScore?: number;
+  matchReason?: string;
+  matchBreakdown?: {
+    location: number;
+    category: number;
+    quantity: number;
+    urgency: number;
+  };
   createdAt: string;
   updatedAt: string;
   requests?: DonationRequest[];
@@ -122,6 +130,13 @@ export interface ActivityLog {
   action: string;
   details: string;
   createdAt: string;
+}
+
+export interface NgoPreferences {
+  operationalAreas: string;
+  preferredCategories: string[];
+  typicalServingMin: number | null;
+  typicalServingMax: number | null;
 }
 
 export interface AdminStats {

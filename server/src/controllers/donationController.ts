@@ -40,6 +40,10 @@ import {
   verifyPhotoCheckToken,
   normalizeTitleForMatch,
 } from '../utils/token.js';
+import {
+  scoreDonationForNgo,
+  isPreferencesConfigured,
+} from '../utils/ngoMatching.js';
 
 const donationSchema = z.object({
   title: z.string().min(3, 'Title must be at least 3 characters'),
@@ -539,6 +543,134 @@ export const getAvailableDonations = async (req: AuthenticatedRequest, res: Resp
   } catch (error) {
     console.error('getAvailableDonations error:', error);
     res.status(500).json({ success: false, message: 'Failed to retrieve available donations.' });
+  }
+};
+
+export const getRecommendedDonations = async (
+  req: AuthenticatedRequest,
+  res: Response
+): Promise<void> => {
+  try {
+    if (!req.user || req.user.role !== 'NGO') {
+      res.status(403).json({
+        success: false,
+        message: 'Only NGO accounts can access personalized food recommendations.',
+      });
+      return;
+    }
+
+    await expireOutdatedListings();
+
+    const rawLimit = Number(req.query.limit);
+    const limit = Number.isFinite(rawLimit) ? Math.max(1, Math.min(20, Math.trunc(rawLimit))) : 6;
+    const now = new Date();
+
+    const [ngoUser, ngoRequests, available] = await Promise.all([
+      prisma.user.findUnique({
+        where: { id: req.user.id },
+        select: {
+          address: true,
+          ngoProfile: {
+            select: {
+              operationalAreas: true,
+              preferredCategories: true,
+              typicalServingMin: true,
+              typicalServingMax: true,
+            },
+          },
+        },
+      }),
+      prisma.donationRequest.findMany({
+        where: { ngoId: req.user.id },
+        select: {
+          donationId: true,
+          status: true,
+          donation: { select: { category: true } },
+        },
+      }),
+      prisma.donation.findMany({
+        where: {
+          status: 'AVAILABLE',
+          collectionDeadline: { gt: now },
+        },
+        select: {
+          id: true,
+          donorId: true,
+          title: true,
+          category: true,
+          quantity: true,
+          quantityNumeric: true,
+          description: true,
+          dietaryInfo: true,
+          storageRequirement: true,
+          preparationDate: true,
+          collectionDeadline: true,
+          pickupLocation: true, // Read privately for server-side area scoring ONLY; never returned
+          status: true,
+          imageUrl: true,
+          aiMatchStatus: true,
+          createdAt: true,
+          updatedAt: true,
+          donor: {
+            select: {
+              id: true,
+              name: true,
+              organization: true,
+            },
+          },
+        },
+      }),
+    ]);
+
+    const pendingDonationIds = new Set(
+      ngoRequests
+        .filter((r) => r.status === 'PENDING' || r.status === 'APPROVED' || r.status === 'PICKUP_SCHEDULED')
+        .map((r) => r.donationId)
+    );
+    const pastRequestedCategories = Array.from(
+      new Set(ngoRequests.map((r) => r.donation?.category).filter((c): c is string => Boolean(c)))
+    );
+
+    const matchProfile = {
+      operationalAreas: ngoUser?.ngoProfile?.operationalAreas,
+      fallbackAddress: ngoUser?.address,
+      preferredCategories: ngoUser?.ngoProfile?.preferredCategories,
+      typicalServingMin: ngoUser?.ngoProfile?.typicalServingMin,
+      typicalServingMax: ngoUser?.ngoProfile?.typicalServingMax,
+      pastRequestedCategories,
+    };
+
+    const scored = available
+      .filter((d) => !pendingDonationIds.has(d.id))
+      .map((d) => {
+        const match = scoreDonationForNgo(d, matchProfile, now);
+        // Strip pickupLocation explicitly before returning to client
+        const { pickupLocation: _privateLocation, ...publicDonation } = d;
+        return {
+          ...publicDonation,
+          matchScore: match.score,
+          matchReason: match.reason,
+          matchBreakdown: match.breakdown,
+        };
+      })
+      .sort((a, b) => {
+        if (b.matchScore !== a.matchScore) return b.matchScore - a.matchScore;
+        return (
+          new Date(a.collectionDeadline).getTime() - new Date(b.collectionDeadline).getTime()
+        );
+      })
+      .slice(0, limit);
+
+    res.status(200).json({
+      success: true,
+      count: scored.length,
+      preferencesConfigured: isPreferencesConfigured(matchProfile),
+      engine: 'deterministic-v1',
+      recommendations: scored,
+    });
+  } catch (error) {
+    console.error('getRecommendedDonations error:', error);
+    res.status(500).json({ success: false, message: 'Failed to calculate recommendations.' });
   }
 };
 

@@ -29,10 +29,13 @@ model NgoProfile {
   id                 String    @id @default(uuid())
   userId             String    @unique
   user               User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  registrationNumber String
-  mission            String?
-  operationalAreas   String?
-  verificationStatus String    @default("PENDING") // "PENDING", "VERIFIED", "REJECTED"
+  registrationNumber  String
+  mission             String?
+  operationalAreas    String?
+  preferredCategories String?
+  typicalServingMin   Int?
+  typicalServingMax   Int?
+  verificationStatus  String    @default("PENDING") // "PENDING", "VERIFIED", "REJECTED"
   verificationNote   String?
   verifiedAt         DateTime?
   verifiedBy         String?

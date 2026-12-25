@@ -1,4 +1,4 @@
-import { Donation, DonationRequest, User, AdminStats, ActivityLog } from '../types';
+import { Donation, DonationRequest, User, AdminStats, ActivityLog, NgoPreferences } from '../types';
 
 const rawApiUrl = (import.meta.env.VITE_API_URL || '').trim().replace(/\/+$/, '');
 const API_BASE = rawApiUrl
@@ -51,6 +51,20 @@ export const api = {
       fetch(`${API_BASE}/auth/me`, {
         headers: getHeaders(),
       }).then((r) => handleResponse<{ success: boolean; user: User }>(r)),
+
+    getNgoPreferences: () =>
+      fetch(`${API_BASE}/auth/ngo-preferences`, {
+        headers: getHeaders(),
+      }).then((r) => handleResponse<{ success: boolean; preferences: NgoPreferences }>(r)),
+
+    updateNgoPreferences: (payload: Partial<NgoPreferences>) =>
+      fetch(`${API_BASE}/auth/ngo-preferences`, {
+        method: 'PUT',
+        headers: getHeaders(),
+        body: JSON.stringify(payload),
+      }).then((r) =>
+        handleResponse<{ success: boolean; message: string; preferences: NgoPreferences }>(r)
+      ),
   },
 
   // Donations
@@ -64,6 +78,19 @@ export const api = {
         headers: getHeaders(),
       }).then((r) => handleResponse<{ success: boolean; count: number; donations: Donation[] }>(r));
     },
+
+    getRecommended: (limit = 3) =>
+      fetch(`${API_BASE}/donations/recommended?limit=${encodeURIComponent(String(limit))}`, {
+        headers: getHeaders(),
+      }).then((r) =>
+        handleResponse<{
+          success: boolean;
+          count: number;
+          preferencesConfigured: boolean;
+          engine: string;
+          recommendations: Donation[];
+        }>(r)
+      ),
 
     getMyDonations: () =>
       fetch(`${API_BASE}/donations/my`, {

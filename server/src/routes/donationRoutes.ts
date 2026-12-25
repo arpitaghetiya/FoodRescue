@@ -2,6 +2,7 @@ import express, { Router } from 'express';
 import {
   createDonation,
   getAvailableDonations,
+  getRecommendedDonations,
   getMyDonations,
   getDonationById,
   updateDonation,
@@ -23,6 +24,9 @@ const photoUploadJsonParser = express.json({ limit: '4mb' });
 
 // Public / NGO browsing route
 router.get('/available', getAvailableDonations);
+
+// NGO deterministic recommendations (MUST stay above /:id)
+router.get('/recommended', authenticate, authorize(['NGO']), getRecommendedDonations);
 
 // Donor-specific AI & photo routes (MUST stay above /:id)
 router.post('/ai-draft', authenticate, authorize(['DONOR']), aiDraftLimiter, parseSmartListing);

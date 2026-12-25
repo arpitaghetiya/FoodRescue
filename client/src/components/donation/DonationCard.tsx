@@ -21,6 +21,8 @@ interface DonationCardProps {
   isNgo?: boolean;
   isVerifiedNgo?: boolean;
   showActions?: boolean;
+  matchScore?: number;
+  matchReason?: string;
 }
 
 export const DonationCard: React.FC<DonationCardProps> = ({
@@ -30,6 +32,8 @@ export const DonationCard: React.FC<DonationCardProps> = ({
   isNgo = false,
   isVerifiedNgo = false,
   showActions = true,
+  matchScore,
+  matchReason,
 }) => {
   const shouldReduceMotion = useReducedMotion();
   const [imgError, setImgError] = useState(false);
@@ -114,8 +118,13 @@ export const DonationCard: React.FC<DonationCardProps> = ({
         </div>
 
         {/* Status Badge top right */}
-        <div className="absolute top-3.5 right-3.5 z-10">
+        <div className="absolute top-3.5 right-3.5 z-10 flex flex-col items-end gap-1.5">
           <StatusBadge status={donation.status} size="sm" />
+          {typeof matchScore === 'number' && (
+            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-forest text-mint shadow-soft">
+              {matchScore}% match
+            </span>
+          )}
         </div>
 
         {/* Expiry Warning Overlay */}
@@ -151,6 +160,12 @@ export const DonationCard: React.FC<DonationCardProps> = ({
           <p className="text-xs text-slate-500 mt-1.5 line-clamp-2 leading-relaxed">
             {donation.description}
           </p>
+
+          {matchReason && (
+            <div className="mt-3 px-3 py-2 rounded-xl bg-mint/35 border border-mint text-[11px] font-semibold text-forest leading-snug">
+              Why it matches: {matchReason}
+            </div>
+          )}
 
           {/* Key Attributes Grid */}
           <div className="mt-4 pt-3.5 border-t border-surface-100 grid grid-cols-2 gap-2.5 text-xs text-darktext/80">

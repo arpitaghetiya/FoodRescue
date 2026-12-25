@@ -4,6 +4,11 @@ import { z } from 'zod';
 import prisma from '../prisma.js';
 import { signToken } from '../utils/token.js';
 import { AuthenticatedRequest } from '../middleware/auth.js';
+import {
+  ngoPreferencesSchema,
+  parsePreferredCategories,
+  serializePreferredCategories,
+} from '../utils/ngoMatching.js';
 
 const registerSchema = z.object({
   name: z.string().min(2, 'Name must be at least 2 characters'),
@@ -234,6 +239,100 @@ export const getMe = async (req: AuthenticatedRequest, res: Response): Promise<v
   } catch (error) {
     console.error('getMe error:', error);
     res.status(500).json({ success: false, message: 'Failed to retrieve profile.' });
+  }
+};
+
+export const getNgoPreferences = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+  try {
+    if (!req.user || req.user.role !== 'NGO') {
+      res.status(403).json({ success: false, message: 'Only NGO accounts have matching preferences.' });
+      return;
+    }
+
+    const profile = await prisma.ngoProfile.findUnique({
+      where: { userId: req.user.id },
+      select: {
+        operationalAreas: true,
+        preferredCategories: true,
+        typicalServingMin: true,
+        typicalServingMax: true,
+      },
+    });
+
+    if (!profile) {
+      res.status(404).json({ success: false, message: 'NGO profile not found.' });
+      return;
+    }
+
+    res.status(200).json({
+      success: true,
+      preferences: {
+        operationalAreas: profile.operationalAreas || '',
+        preferredCategories: parsePreferredCategories(profile.preferredCategories),
+        typicalServingMin: profile.typicalServingMin,
+        typicalServingMax: profile.typicalServingMax,
+      },
+    });
+  } catch (error) {
+    console.error('getNgoPreferences error:', error);
+    res.status(500).json({ success: false, message: 'Failed to load NGO preferences.' });
+  }
+};
+
+export const updateNgoPreferences = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+  try {
+    if (!req.user || req.user.role !== 'NGO') {
+      res.status(403).json({ success: false, message: 'Only NGO accounts can update matching preferences.' });
+      return;
+    }
+
+    const parseResult = ngoPreferencesSchema.safeParse(req.body);
+    if (!parseResult.success) {
+      res.status(400).json({
+        success: false,
+        message: parseResult.error.errors[0]?.message || 'Invalid preferences.',
+      });
+      return;
+    }
+
+    const data = parseResult.data;
+    const updated = await prisma.ngoProfile.update({
+      where: { userId: req.user.id },
+      data: {
+        ...(data.operationalAreas !== undefined
+          ? { operationalAreas: data.operationalAreas || null }
+          : {}),
+        ...(data.preferredCategories !== undefined
+          ? { preferredCategories: serializePreferredCategories(data.preferredCategories) }
+          : {}),
+        ...(data.typicalServingMin !== undefined
+          ? { typicalServingMin: data.typicalServingMin }
+          : {}),
+        ...(data.typicalServingMax !== undefined
+          ? { typicalServingMax: data.typicalServingMax }
+          : {}),
+      },
+      select: {
+        operationalAreas: true,
+        preferredCategories: true,
+        typicalServingMin: true,
+        typicalServingMax: true,
+      },
+    });
+
+    res.status(200).json({
+      success: true,
+      message: 'Recommendation preferences saved.',
+      preferences: {
+        operationalAreas: updated.operationalAreas || '',
+        preferredCategories: parsePreferredCategories(updated.preferredCategories),
+        typicalServingMin: updated.typicalServingMin,
+        typicalServingMax: updated.typicalServingMax,
+      },
+    });
+  } catch (error) {
+    console.error('updateNgoPreferences error:', error);
+    res.status(500).json({ success: false, message: 'Failed to save NGO preferences.' });
   }
 };
 
